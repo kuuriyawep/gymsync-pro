@@ -2,25 +2,26 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { Dumbbell, ArrowLeft, Mail, MessageSquare } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import PublicFooter from "@/components/PublicFooter";
 
 export default function Contact() {
   const { toast } = useToast();
   const [form, setForm] = useState({ name: "", email: "", message: "" });
-  const [sending, setSending] = useState(false);
+  const canSend = Boolean(form.name.trim() && form.email.trim() && form.message.trim());
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.name || !form.email || !form.message) {
+    if (!canSend) {
       toast({ title: "Please fill in all fields", variant: "destructive" });
       return;
     }
-    setSending(true);
-    // Simulate send — no backend email endpoint for public visitors
-    setTimeout(() => {
-      setSending(false);
-      setForm({ name: "", email: "", message: "" });
-      toast({ title: "Message sent! We'll get back to you soon." });
-    }, 800);
+    // Public visitors have no mail server behind this form, so the message is
+    // handed to their own mail app addressed to support. Nothing is reported as
+    // sent that wasn't.
+    const subject = encodeURIComponent(`GymSync Pro enquiry from ${form.name.trim()}`);
+    const body = encodeURIComponent(`${form.message.trim()}\n\n— ${form.name.trim()} (${form.email.trim()})`);
+    window.location.href = `mailto:support@gymsync.pro?subject=${subject}&body=${body}`;
+    toast({ title: "Opening your email app", description: "Send the message from there and we'll reply by email." });
   };
 
   return (
@@ -64,6 +65,7 @@ export default function Contact() {
               <label className="text-sm font-medium block mb-1.5">Name</label>
               <input
                 value={form.name}
+                maxLength={80}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-ring"
                 placeholder="Your name"
@@ -74,6 +76,7 @@ export default function Contact() {
               <input
                 type="email"
                 value={form.email}
+                maxLength={254}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-ring"
                 placeholder="you@example.com"
@@ -83,6 +86,7 @@ export default function Contact() {
               <label className="text-sm font-medium block mb-1.5">Message</label>
               <textarea
                 value={form.message}
+                maxLength={1000}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
                 rows={4}
                 className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-ring resize-none"
@@ -91,14 +95,15 @@ export default function Contact() {
             </div>
             <button
               type="submit"
-              disabled={sending}
+              disabled={!canSend}
               className="w-full px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 disabled:opacity-50"
             >
-              {sending ? "Sending…" : "Send message"}
+              Send message
             </button>
           </form>
         </div>
       </main>
+      <PublicFooter />
     </div>
   );
 }

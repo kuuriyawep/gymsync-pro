@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Dumbbell, User, ArrowRight, CheckCircle2, AlertCircle, Loader2, ArrowLeft, Mail, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { joinGym } from "@/lib/memberPortalStore";
@@ -30,6 +30,7 @@ export default function JoinGym() {
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [notice, setNotice] = useState("");
+  const [consent, setConsent] = useState(false);
 
   useEffect(() => {
     if (isLoadingAuth) return;
@@ -166,20 +167,34 @@ export default function JoinGym() {
                   <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border" /></div>
                   <div className="relative flex justify-center text-xs uppercase"><span className="bg-background px-3 text-muted-foreground">or</span></div>
                 </div>
-                <form onSubmit={createAccount} className="space-y-4">
+                <form
+                  onSubmit={(event) => {
+                    if (!consent) {
+                      event.preventDefault();
+                      setError("Please accept the Terms and Privacy Policy to continue");
+                      return;
+                    }
+                    createAccount(event);
+                  }}
+                  className="space-y-4"
+                >
                   <label className="block text-sm font-medium">Email
                     <div className="relative mt-1.5">
                       <Mail className="absolute left-3 top-3.5 w-4 h-4 text-muted-foreground" />
-                      <input type="email" autoComplete="email" className={`${inputCls} pl-10`} value={email} onChange={(e) => setEmail(e.target.value)} required />
+                      <input type="email" autoComplete="email" maxLength={254} className={`${inputCls} pl-10`} value={email} onChange={(e) => setEmail(e.target.value)} required />
                     </div>
                   </label>
                   <label className="block text-sm font-medium">Password
                     <div className="relative mt-1.5">
                       <Lock className="absolute left-3 top-3.5 w-4 h-4 text-muted-foreground" />
-                      <input type="password" autoComplete="new-password" className={`${inputCls} pl-10`} value={password} onChange={(e) => setPassword(e.target.value)} required />
+                      <input type="password" autoComplete="new-password" maxLength={128} className={`${inputCls} pl-10`} value={password} onChange={(e) => setPassword(e.target.value)} required />
                     </div>
                   </label>
-                  <button className={primary}>Create account <ArrowRight className="w-4 h-4" /></button>
+                  <label className="flex items-start gap-2.5 rounded-lg border border-border p-3 text-xs leading-relaxed text-muted-foreground">
+                    <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-foreground" aria-label="Agree to the Terms and Privacy Policy" />
+                    <span>I agree to the <Link to="/terms" className="font-medium text-foreground underline">Terms</Link> and <Link to="/privacy" className="font-medium text-foreground underline">Privacy Policy</Link>.</span>
+                  </label>
+                  <button className={`${primary} disabled:opacity-50`} disabled={!consent}>Create account <ArrowRight className="w-4 h-4" /></button>
                 </form>
               </motion.div>
             )}
@@ -217,7 +232,7 @@ export default function JoinGym() {
                   <label className="block text-sm font-medium">Full name (as registered by your gym)
                     <div className="relative mt-1.5">
                       <User className="absolute left-3 top-3.5 w-4 h-4 text-muted-foreground" />
-                      <input className={`${inputCls} pl-10`} value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+                      <input className={`${inputCls} pl-10`} maxLength={80} value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
                     </div>
                     {fieldErrors.fullName && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{fieldErrors.fullName}</p>}
                   </label>

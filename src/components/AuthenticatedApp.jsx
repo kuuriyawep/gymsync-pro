@@ -6,6 +6,7 @@ import ChunkErrorBoundary from '@/components/ChunkErrorBoundary';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import RoleRoute from '@/components/RoleRoute';
 import PageNotFound from '@/lib/PageNotFound';
+import RouteTitle from '@/components/RouteTitle';
 import Dashboard from '@/pages/Dashboard';
 import Members from '@/pages/Members';
 import MemberDetails from '@/pages/MemberDetails';
@@ -69,6 +70,7 @@ export default function AuthenticatedApp() {
   // Render the main app
   return (
     <ChunkErrorBoundary>
+    <RouteTitle />
     <Suspense fallback={<PageLoader />}>
     <Routes>
       {/* Add your page Route elements here */}

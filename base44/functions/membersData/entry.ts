@@ -3,6 +3,19 @@ import { secrets } from 'base44:runtime';
 import { createSupabaseRestClient } from '../../shared/supabaseRest.ts';
 import { deny, hasPermission, resolveAccess } from '../../shared/authz.ts';
 
+// Client-supplied free text is trimmed, stripped of control characters and
+// capped before it reaches the database. A pasted script, a bidi override or an
+// oversized name could otherwise break a layout, a CSV export or a PDF, and
+// would be stored forever.
+const cleanText = (value: unknown, max: number) =>
+  String(value ?? '')
+    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+const cleanName = (value: unknown) => cleanText(value, 80).replace(/[<>{}\\/|]/g, '').trim();
+const cleanPhone = (value: unknown) => cleanText(value, 25).replace(/[^\d+\s()-]/g, '');
+
 export default async function(req: Request): Promise<Response> {
   try {
     const base44 = createClientFromRequest(req);
@@ -212,7 +225,7 @@ export default async function(req: Request): Promise<Response> {
 
     if (operation === 'create') {
       const input = body.member || {};
-      if (!input.name?.trim() || !input.phone?.trim()) return Response.json({ error: 'Name and phone are required' }, { status: 400 });
+      if (cleanName(input.name).length < 2 || !cleanPhone(input.phone)) return Response.json({ error: 'A member name and phone number are required' }, { status: 400 });
       if (!input.gender || !['Male', 'Female'].includes(input.gender)) return Response.json({ error: 'Gender is required' }, { status: 400 });
       const rows = await select('members', `gym_id=eq.${gymFilter}&select=notes`);
       const numbers = rows.map((row: { notes: string }) => { try { return Number(JSON.parse(row.notes || '{}').memberId?.split('-')[1]) || 1000; } catch { return 1000; } });
@@ -234,7 +247,7 @@ export default async function(req: Request): Promise<Response> {
       const metadataFields: any = { memberId: `GYM-${next}`, note: input.note || '', preferredTime: input.preferredTime || 'Flexible', status: input.status || 'Active', gender: input.gender, joinToken };
       if (balanceOverride !== null && Number.isFinite(balanceOverride) && balanceOverride >= 0) metadataFields.balance_override = balanceOverride;
       const metadata = JSON.stringify(metadataFields);
-      const member = (await insert('members', { gym_id: gym.id, full_name: input.name.trim(), phone: input.phone.trim(), email: input.email || null, avatar_url: input.photoUrl || null, base44_user_id: null, notes: metadata, status: memberStatus(String(input.status || 'Active')), joined_at: `${input.startDate}T00:00:00Z` }))[0];
+      const member = (await insert('members', { gym_id: gym.id, full_name: cleanName(input.name), phone: cleanPhone(input.phone), email: input.email ? cleanText(input.email, 254).toLowerCase() : null, avatar_url: input.photoUrl || null, base44_user_id: null, notes: metadata, status: memberStatus(String(input.status || 'Active')), joined_at: `${input.startDate}T00:00:00Z` }))[0];
       const membership = (await insert('memberships', { member_id: member.id, gym_id: gym.id, plan_id: plan.id, start_date: input.startDate, end_date: input.expiryDate, amount_due: amountDue, amount_paid: cappedPaid, status: input.status === 'Expired' ? 'expired' : 'active' }))[0];
       // The real payment record keeps the full amount actually paid (even if
       // it exceeds amountDue) — only the membership's running balance is
@@ -259,7 +272,7 @@ export default async function(req: Request): Promise<Response> {
       const metadataFields: any = { memberId: existingMetadata.memberId, note: input.note || '', preferredTime: input.preferredTime || 'Flexible', status: input.status, gender: input.gender || existingMetadata.gender || '', joinToken };
       if (balanceOverride !== null && Number.isFinite(balanceOverride) && balanceOverride >= 0) metadataFields.balance_override = balanceOverride;
       const metadata = JSON.stringify(metadataFields);
-      await update('members', `id=eq.${id}&gym_id=eq.${gymFilter}`, { full_name: input.name.trim(), phone: input.phone.trim(), email: input.email || null, avatar_url: input.photoUrl || null, notes: metadata, status: memberStatus(String(input.status)) });
+      await update('members', `id=eq.${id}&gym_id=eq.${gymFilter}`, { full_name: cleanName(input.name), phone: cleanPhone(input.phone), email: input.email ? cleanText(input.email, 254).toLowerCase() : null, avatar_url: input.photoUrl || null, notes: metadata, status: memberStatus(String(input.status)) });
       // Editing a member must never silently rewrite the financial ledger.
       // Amount paid changes belong to a payment transaction (or renewal).
       const plan = await ensurePlan(input.plan || 'Monthly', 0);
@@ -309,7 +322,7 @@ export default async function(req: Request): Promise<Response> {
       let existingMetadata: any = {};
       try { existingMetadata = JSON.parse(owned[0].notes || '{}'); } catch { existingMetadata = {}; }
       const metadata = JSON.stringify({ ...existingMetadata, note: input.note || '', preferredTime: input.preferredTime || existingMetadata.preferredTime || 'Flexible', status: input.status === 'Suspended' ? 'Suspended' : 'Active', gender: input.gender || existingMetadata.gender || '' });
-      await update('members', `id=eq.${id}&gym_id=eq.${gymFilter}`, { full_name: input.name.trim(), phone: input.phone.trim(), email: input.email || null, avatar_url: input.photoUrl || null, notes: metadata, status: memberStatus(String(input.status || 'Active')) });
+      await update('members', `id=eq.${id}&gym_id=eq.${gymFilter}`, { full_name: cleanName(input.name), phone: cleanPhone(input.phone), email: input.email ? cleanText(input.email, 254).toLowerCase() : null, avatar_url: input.photoUrl || null, notes: metadata, status: memberStatus(String(input.status || 'Active')) });
       // Renewal starts a new membership period. Never overwrite the previous
       // membership because its dates, plan and linked payments are historical
       // financial records that must remain immutable.
@@ -431,7 +444,7 @@ export default async function(req: Request): Promise<Response> {
 
     if (operation === 'createPlan' || operation === 'updatePlan') {
       const input = body.plan || {};
-      const name = String(input.name || '').trim();
+      const name = cleanText(input.name, 60);
       const price = Number(input.price);
       const durationMonths = Math.max(1, Number.parseInt(String(input.duration), 10) || 1);
       if (!name || !Number.isFinite(price) || price < 0) return Response.json({ error: 'Valid plan name, price and duration are required' }, { status: 400 });
