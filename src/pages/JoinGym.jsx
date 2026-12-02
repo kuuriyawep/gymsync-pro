@@ -9,6 +9,7 @@ import PhoneNumberField from "@/components/PhoneNumberField";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { validateMemberLink } from "@/lib/linkVerification";
+import LegalLinks from "@/components/legal/LegalLinks";
 
 const inputCls = "w-full px-3 py-3 rounded-lg border border-border bg-card text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring";
 const primary = "w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90";
@@ -248,6 +249,9 @@ export default function JoinGym() {
           </AnimatePresence>
         </div>
       </div>
+      <footer className="border-t border-border px-4 py-4" style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}>
+        <LegalLinks />
+      </footer>
     </div>
   );
 }

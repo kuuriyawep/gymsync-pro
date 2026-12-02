@@ -344,9 +344,19 @@ export default async function(req: Request): Promise<Response> {
       const owned = await select('members', `id=eq.${memberId}&gym_id=eq.${gymFilter}&select=id&limit=1`);
       if (!owned[0]) return Response.json({ error: 'Member not found' }, { status: 404 });
       const paymentDate = String(input.date);
+      const paidAt = resolvePaidAt(paymentDate);
+      // A double tap, a retried request or a refresh right after saving can send
+      // the same payment twice. An identical payment (same member, amount and
+      // date) created in the last two minutes is the same payment, not a second
+      // charge, so the second request is refused instead of recorded.
+      const recent = await select('payments', `gym_id=eq.${gymFilter}&member_id=eq.${owned[0].id}&amount=eq.${amount}&paid_at=eq.${encodeURIComponent(paidAt)}&select=id,created_at&order=created_at.desc&limit=1`);
+      const lastAt = recent[0]?.created_at ? new Date(recent[0].created_at).getTime() : 0;
+      if (lastAt && Date.now() - lastAt < 120000) {
+        return Response.json({ error: 'This payment was just recorded, so it was not saved a second time. If it is a separate payment, wait a minute and record it again.' }, { status: 409 });
+      }
       const membership = await findMembershipForPaymentDate(String(input.memberId), paymentDate);
       const reference = `TXN-${Date.now()}`;
-      const payment = (await insert('payments', { gym_id: gym.id, member_id: owned[0].id, membership_id: membership?.id || null, amount, method: normalizeMethod(String(input.method || 'Cash')), reference, note: String(input.notes || ''), paid_at: resolvePaidAt(paymentDate) }))[0];
+      const payment = (await insert('payments', { gym_id: gym.id, member_id: owned[0].id, membership_id: membership?.id || null, amount, method: normalizeMethod(String(input.method || 'Cash')), reference, note: String(input.notes || ''), paid_at: paidAt }))[0];
       await audit('payment.recorded', payment?.id || null, {
         member_id: owned[0].id,
         membership_id: membership?.id || null,

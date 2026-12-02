@@ -6,6 +6,7 @@ import { AuthProvider } from '@/lib/AuthContext';
 import ScrollToTop from './components/ScrollToTop';
 import AuthenticatedApp from '@/components/AuthenticatedApp';
 import SessionBoundary from '@/components/SessionBoundary';
+import CookieConsentBanner from '@/components/CookieConsentBanner';
 import useSystemTheme from '@/hooks/useSystemTheme';
 
 function App() {
@@ -19,6 +20,7 @@ function App() {
           <SessionBoundary>
             <ScrollToTop />
             <AuthenticatedApp />
+            <CookieConsentBanner />
           </SessionBoundary>
         </Router>
         <Toaster />

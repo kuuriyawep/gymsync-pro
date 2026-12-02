@@ -23,6 +23,9 @@ import MemberFeedback from '@/pages/member/MemberFeedback';
 import MemberProfile from '@/pages/member/MemberProfile';
 import About from '@/pages/About';
 import Contact from '@/pages/Contact';
+import PrivacyPolicy from '@/pages/PrivacyPolicy';
+import Terms from '@/pages/Terms';
+import RefundPolicy from '@/pages/RefundPolicy';
 // Code-split secondary pages to reduce initial bundle size
 const Settings = lazy(() => import('@/pages/Settings'));
 const Reports = lazy(() => import('@/pages/Reports'));
@@ -79,6 +82,9 @@ export default function AuthenticatedApp() {
       <Route path="/onboarding" element={<Onboarding />} />
       <Route path="/about" element={<About />} />
       <Route path="/contact" element={<Contact />} />
+      <Route path="/privacy" element={<PrivacyPolicy />} />
+      <Route path="/terms" element={<Terms />} />
+      <Route path="/refund-policy" element={<RefundPolicy />} />
       <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/welcome" replace />} />}>
         {/* Owner/Staff routes */}
         <Route element={<RoleRoute allowedRoles={["owner", "staff"]} />}>
