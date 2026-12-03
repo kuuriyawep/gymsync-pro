@@ -9,6 +9,7 @@ import StatusBadge from "@/components/StatusBadge";
 import { useToast } from "@/components/ui/use-toast";
 import { Plus, Users, Calendar, Pencil, Eye, Power, CreditCard } from "lucide-react";
 import { useGymAnalytics, useMembersLoaded, useMembersError, createMembershipPlan, updateMembershipPlan, toggleMembershipPlan } from "@/lib/memberStore";
+import DataErrorBanner from "@/components/DataErrorBanner";
 import { ghostBtn, input, label, primaryBtn } from "@/lib/uiClasses";
 
 const cardBtn = "flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-accent";
@@ -59,7 +60,7 @@ export default function Membership() {
     }
   };
 
-  if (!loaded) return <Layout><PageSkeleton cards={3} rows={3} /></Layout>;
+  if (!loaded && !loadError) return <Layout><PageSkeleton cards={3} rows={3} /></Layout>;
 
   return (
     <Layout>
@@ -74,7 +75,7 @@ export default function Membership() {
           </button>
         </div>
 
-        {loadError && <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{loadError}</div>}
+        <DataErrorBanner error={loadError} />
 
         {plans.length === 0 ? (
           <EmptyState icon={CreditCard} title="No membership plans" description="Create your first plan to get started." actionLabel="Add Plan" onAction={openAdd} />

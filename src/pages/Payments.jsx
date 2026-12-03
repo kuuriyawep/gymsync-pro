@@ -12,6 +12,7 @@ import { Banknote, CalendarDays, ChevronDown, DollarSign, Plus, Printer, Receipt
 import ActionSelect from "@/components/ui/action-select";
 import PullToRefresh from "@/components/PullToRefresh";
 import { loadMembers, useMembers, useGymAnalytics, useMembersLoaded, useMembersError, recordPayment, updatePayment } from "@/lib/memberStore";
+import DataErrorBanner from "@/components/DataErrorBanner";
 import { useGym } from "@/lib/gymStore";
 import { buildRevenueMetrics, money, planRate } from "@/lib/gymMetrics";
 import { card, ghostBtn, input, label, primaryBtn, textarea } from "@/lib/uiClasses";
@@ -160,7 +161,7 @@ export default function Payments() {
     }
   };
 
-  if (!loaded) return <Layout dark><PageSkeleton /></Layout>;
+  if (!loaded && !loadError) return <Layout dark><PageSkeleton /></Layout>;
 
   return (
     <Layout dark>
@@ -174,7 +175,7 @@ export default function Payments() {
           <button onClick={openRecord} className={primaryBtn}><Plus className="w-4 h-4" /> Record Payment</button>
         </div>
 
-        {loadError && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{loadError}</div>}
+        <DataErrorBanner error={loadError} />
 
         <PaymentsSummary metrics={metrics} pendingCount={pendingCount} overdueCount={overdueCount} rangeLabel={monthRange} />
 

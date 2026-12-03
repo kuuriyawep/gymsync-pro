@@ -3,11 +3,11 @@ import Layout from "@/components/Layout";
 import Modal from "@/components/ui/Modal";
 import EmptyState from "@/components/EmptyState";
 import { useToast } from "@/components/ui/use-toast";
-import { MessageSquare, AlertCircle, Lightbulb, Dumbbell, UserCog, RefreshCw } from "lucide-react";
+import { MessageSquare, AlertCircle, Lightbulb, Dumbbell, UserCog, RefreshCw, ShieldAlert } from "lucide-react";
 import { invokeWithAuth } from "@/lib/invokeWithAuth";
 import { ghostBtn, label, primaryBtn, textarea } from "@/lib/uiClasses";
 
-const typeIcon = { Feedback: MessageSquare, Complaint: AlertCircle, "Feature Request": Lightbulb, "Machine Request": Dumbbell, "Coach Request": UserCog };
+const typeIcon = { Feedback: MessageSquare, Complaint: AlertCircle, "Feature Request": Lightbulb, "Machine Request": Dumbbell, "Coach Request": UserCog, "Data Deletion": ShieldAlert };
 const statusTone = {
   Pending: "bg-amber-500/15 text-amber-500",
   "Under Review": "bg-blue-500/15 text-blue-500",

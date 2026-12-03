@@ -14,6 +14,7 @@ import LiveMembershipReport from "@/components/reports/LiveMembershipReport";
 import RecentPaymentsTable from "@/components/dashboard/RecentPaymentsTable";
 import RecentActivityList from "@/components/dashboard/RecentActivityList";
 import { useMembers, useGymAnalytics, useMembersLoaded, useMembersError } from "@/lib/memberStore";
+import DataErrorBanner from "@/components/DataErrorBanner";
 import { buildLiveGymAnalytics } from "@/lib/liveGymAnalytics";
 import { buildMemberMetrics, buildRecentPayments, buildRevenueMetrics, money, parseDate, percentChange } from "@/lib/gymMetrics";
 import { downloadReportsCsv } from "@/lib/exportReportsCsv";
@@ -95,7 +96,7 @@ export default function Reports() {
     return [...map.values()].sort((a, b) => b.total - a.total);
   }, [payments]);
 
-  if (!loaded) return <Layout dark><PageSkeleton cards={5} rows={4} /></Layout>;
+  if (!loaded && !loadError) return <Layout dark><PageSkeleton cards={5} rows={4} /></Layout>;
 
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const monthRange = `${format(monthStart, "MMM d")} – ${format(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0), "MMM d, yyyy")}`;
@@ -153,7 +154,7 @@ export default function Reports() {
           </div>
         </div>
 
-        {loadError && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{loadError}</div>}
+        <DataErrorBanner error={loadError} />
 
         <div className="-mb-1 flex items-center gap-1.5 overflow-x-auto pb-1">
           {tabs.map((item) => <button key={item.key} onClick={() => setTab(item.key)} aria-pressed={tab === item.key} className={pill(tab === item.key)}>{item.label}</button>)}

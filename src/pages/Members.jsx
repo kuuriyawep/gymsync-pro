@@ -381,7 +381,7 @@ export default function Members() {
             </div>
             <div>
               <label className={label}>Email (optional)</label>
-              <input type="email" className={`${input} ${errors.email ? "border-red-500/60" : ""}`} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="jane@olympicgym.com" />
+              <input type="email" className={`${input} ${errors.email ? "border-red-500/60" : ""}`} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="member@example.com" />
               {errors.email && <p className="mt-1 text-xs font-medium text-red-400">{errors.email}</p>}
             </div>
             <div>

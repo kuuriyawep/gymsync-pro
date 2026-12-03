@@ -45,7 +45,7 @@ export default function About() {
         </div>
         <div className="mt-10 flex gap-3">
           <Link to="/register" className="inline-flex items-center px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90">
-            Get started free
+            Get started
           </Link>
           <Link to="/contact" className="inline-flex items-center px-5 py-2.5 rounded-lg border border-border text-sm font-medium hover:bg-accent">
             Contact us

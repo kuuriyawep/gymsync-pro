@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useMemberPortal, createMemberFeedback } from "@/lib/memberPortalStore";
 import { ghostBtn, input, label, primaryBtn, textarea } from "@/lib/uiClasses";
 
-const types = ["Feedback", "Complaint", "Feature Request", "Machine Request", "Coach Request"];
+const types = ["Feedback", "Complaint", "Feature Request", "Machine Request", "Coach Request", "Data Deletion"];
 const statuses = ["All", "Pending", "Under Review", "Approved", "Rejected", "Completed"];
 
 const pill = (active) => `shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${active ? "border-transparent bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground"}`;

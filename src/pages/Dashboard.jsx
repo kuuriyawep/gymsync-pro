@@ -14,6 +14,7 @@ import { buildMemberMetrics, buildRecentPayments, buildRevenueMetrics, buildReve
 import { useGym } from "@/lib/gymStore";
 import PullToRefresh from "@/components/PullToRefresh";
 import { loadMembers, useGymAnalytics, useMembers, useMembersError, useMembersLoaded } from "@/lib/memberStore";
+import DataErrorBanner from "@/components/DataErrorBanner";
 
 export default function Dashboard() {
   const [range, setRange] = useState("30d");
@@ -32,7 +33,7 @@ export default function Dashboard() {
   const recentPayments = useMemo(() => buildRecentPayments(payments, memberships, members), [payments, memberships, members]);
 
   useEffect(() => { base44.analytics.track({ eventName: "dashboard_viewed" }); }, []);
-  if (!loaded) return <Layout dark><PageSkeleton /></Layout>;
+  if (!loaded && !loadError) return <Layout dark><PageSkeleton /></Layout>;
 
   const handleExport = () => {
     try {
@@ -58,7 +59,7 @@ export default function Dashboard() {
       </button>
     </div>
 
-    {loadError && <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{loadError}</div>}
+    <DataErrorBanner error={loadError} />
 
     <div className="grid grid-cols-3 gap-2 sm:gap-3">
       <RevenueHeroCard revenue={revenue} />
