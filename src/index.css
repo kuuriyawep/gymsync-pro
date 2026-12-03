@@ -124,6 +124,39 @@
     overscroll-behavior-y: none;
   }
 
+  /* Printing a receipt must print the receipt, not the whole app shell
+     (sidebar, header, bottom bar, and the page behind the dialog). */
+  @media print {
+    header,
+    aside,
+    nav {
+      display: none !important;
+    }
+
+    body * {
+      visibility: hidden;
+    }
+
+    [data-printable],
+    [data-printable] * {
+      visibility: visible;
+    }
+
+    [data-printable] {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      margin: 0;
+      border: 0;
+      color: #000;
+    }
+
+    @page {
+      margin: 12mm;
+    }
+  }
+
   /* WebView-native polish: prevent text selection on navigation chrome */
   nav, header button, aside, [role="tab"], .tab-bar, .sidebar-nav {
     -webkit-user-select: none;

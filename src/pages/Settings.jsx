@@ -60,14 +60,15 @@ const groups = [
 ];
 const sections = groups.flatMap((group) => group.items.filter((item) => item.id));
 
-const Toggle = ({ on, onClick, disabled = false }) => (
+const Toggle = ({ on, onClick, disabled = false, label }) => (
   <button
     type="button"
     role="switch"
     aria-checked={on}
+    aria-label={label}
     onClick={onClick}
     disabled={disabled}
-    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${on ? "bg-emerald-500" : "bg-accent"}`}
+    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 ${on ? "bg-emerald-500" : "bg-accent"}`}
   >
     <span className={`inline-block h-5 w-5 transform rounded-full shadow-sm transition-transform ${on ? "translate-x-5 bg-emerald-950" : "translate-x-0.5 bg-muted-foreground"}`} />
   </button>
@@ -225,9 +226,9 @@ export default function Settings() {
                     <Panel className="space-y-5">
                       <PhotoPicker value={profileDraft.avatar_url} onChange={(avatar_url) => setProfileDraft((current) => ({ ...current, avatar_url }))} onRemove={() => setProfileDraft((current) => ({ ...current, avatar_url: "" }))} size="w-24 h-24" placeholder={(profileDraft.full_name || user?.email || "O").split(" ").filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase()} hint="Choose a clear profile photo. JPG, PNG or another image format, max 10 MB." />
                       <div className="space-y-4">
-                        <Field title="Full name"><input className={input} autoComplete="name" value={profileDraft.full_name} onChange={(e) => setProfileDraft((current) => ({ ...current, full_name: e.target.value }))} /></Field>
+                        <Field title="Full name"><input className={input} maxLength={80} autoComplete="name" value={profileDraft.full_name} onChange={(e) => setProfileDraft((current) => ({ ...current, full_name: e.target.value }))} /></Field>
                         <Field title="Email"><input className={input} value={user?.email || ""} disabled /></Field>
-                        <Field title="Phone"><input className={input} type="tel" autoComplete="tel" value={profileDraft.phone} onChange={(e) => setProfileDraft((current) => ({ ...current, phone: e.target.value }))} placeholder="Enter phone number" /></Field>
+                        <Field title="Phone"><input className={input} maxLength={30} type="tel" autoComplete="tel" value={profileDraft.phone} onChange={(e) => setProfileDraft((current) => ({ ...current, phone: e.target.value }))} placeholder="Enter phone number" /></Field>
                         <Field title="Role"><input className={input} value={profile?.role === "owner" ? "Owner" : profile?.role || "Account"} disabled /></Field>
                       </div>
                       <div className="flex justify-end pt-1"><button type="button" disabled={profileSaving} onClick={async () => { try { await saveOwnerProfile(); } catch (error) { toast({ title: "Could not save profile", description: error.message || "Please try again." }); } }} className={primaryBtn}>{profileSaving && <Loader2 className="w-4 h-4 animate-spin" />}{profileSaving ? "Saving..." : "Save profile"}</button></div>
@@ -244,10 +245,10 @@ export default function Settings() {
                       <Panel className="space-y-5">
                         <PhotoPicker value={gym.logoUrl} onChange={(url) => setGymLocal({ ...gym, logoUrl: url })} onRemove={() => setGymLocal({ ...gym, logoUrl: null })} shape="rounded" size="w-24 h-24" placeholder="OG" hint="PNG or JPG. Max 1MB." />
                         <div className="space-y-4">
-                          <Field title="Gym name"><input className={input} value={gym.name} onInput={(e) => setGymLocal({ ...gym, name: e.target.value })} /></Field>
-                          <Field title="Phone"><input className={input} value={gym.phone} onInput={(e) => setGymLocal({ ...gym, phone: e.target.value })} /></Field>
-                          <Field title="Email"><input className={input} value={gym.email} onInput={(e) => setGymLocal({ ...gym, email: e.target.value })} /></Field>
-                          <Field title="Address"><input data-testid="gym-address" className={input} value={gym.address} onInput={(e) => setGymLocal({ ...gym, address: e.target.value })} /></Field>
+                          <Field title="Gym name"><input className={input} maxLength={80} value={gym.name} onInput={(e) => setGymLocal({ ...gym, name: e.target.value })} /></Field>
+                          <Field title="Phone"><input className={input} maxLength={30} value={gym.phone} onInput={(e) => setGymLocal({ ...gym, phone: e.target.value })} /></Field>
+                          <Field title="Email"><input className={input} maxLength={120} value={gym.email} onInput={(e) => setGymLocal({ ...gym, email: e.target.value })} /></Field>
+                          <Field title="Address"><input data-testid="gym-address" className={input} maxLength={160} value={gym.address} onInput={(e) => setGymLocal({ ...gym, address: e.target.value })} /></Field>
                         </div>
                         <div className="flex justify-end"><SaveButton label="Save profile" successLabel="Saved" onSave={async () => { try { const saved = await setGym(gym); setGymLocal(saved); toast({ title: "Gym profile saved", description: "Your gym information has been updated." }); } catch (error) { toast({ title: "Could not save gym profile", description: error?.response?.data?.error || error.message || "Please try again." }); throw error; } }} /></div>
                       </Panel>
@@ -270,7 +271,7 @@ export default function Settings() {
                       </div>
                       <div className="flex items-center justify-between py-1">
                         <div><p className="text-sm font-medium">Auto-renew memberships</p><p className="text-xs text-muted-foreground">Save the preference for future renewal workflows</p></div>
-                        <Toggle on={Boolean(membershipDraft.autoRenew)} disabled={membershipSaving} onClick={() => setMembershipDraft((current) => ({ ...current, autoRenew: !current.autoRenew }))} />
+                        <Toggle label="Auto-renew memberships" on={Boolean(membershipDraft.autoRenew)} disabled={membershipSaving} onClick={() => setMembershipDraft((current) => ({ ...current, autoRenew: !current.autoRenew }))} />
                       </div>
                       <div className="flex justify-end"><button type="button" disabled={membershipSaving} onClick={async () => { setMembershipSaving(true); try { const saved = await setMembershipDefaults(membershipDraft); setMembershipDraft(saved.membershipDefaults); toast({ title: "Membership settings saved", description: "Your defaults have been saved to this gym." }); } catch (error) { toast({ title: "Could not save membership settings", description: error?.response?.data?.error || error.message || "Please try again." }); } finally { setMembershipSaving(false); } }} className={primaryBtn}>{membershipSaving && <Loader2 className="w-4 h-4 animate-spin" />}{membershipSaving ? "Saving..." : "Save settings"}</button></div>
                       <p className="text-sm text-muted-foreground">These defaults are saved for this gym. Auto-renew is stored as a preference; automatic billing or membership renewal is not activated by this setting alone.</p>
@@ -287,6 +288,7 @@ export default function Settings() {
                         <div key={n.key} className="flex items-center justify-between border-b border-border py-3 last:border-0">
                           <div className="pr-4"><p className="text-sm font-medium">{n.label}</p><p className="text-xs text-muted-foreground">{n.desc}</p></div>
                           <Toggle
+                            label={n.label}
                             on={Boolean(gym.notifications?.[n.key])}
                             disabled={notificationSaving}
                             onClick={async () => {

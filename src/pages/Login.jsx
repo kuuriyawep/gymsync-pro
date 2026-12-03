@@ -55,8 +55,8 @@ export default function Login() {
 
   const Toggle = () =>
   <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted mb-6">
-      <button type="button" onClick={() => setRole("owner")} className={`py-2 text-sm font-medium rounded-md transition-colors ${role === "owner" ? "bg-background shadow-sm" : "text-muted-foreground"}`}>Manage a gym</button>
-      <button type="button" onClick={() => setRole("member")} className={`py-2 text-sm font-medium rounded-md transition-colors ${role === "member" ? "bg-background shadow-sm" : "text-muted-foreground"}`}>I'm a member</button>
+      <button type="button" aria-pressed={role === "owner"} onClick={() => setRole("owner")} className={`py-2 text-sm font-medium rounded-md transition-colors ${role === "owner" ? "bg-background shadow-sm" : "text-muted-foreground"}`}>Manage a gym</button>
+      <button type="button" aria-pressed={role === "member"} onClick={() => setRole("member")} className={`py-2 text-sm font-medium rounded-md transition-colors ${role === "member" ? "bg-background shadow-sm" : "text-muted-foreground"}`}>I'm a member</button>
     </div>;
 
 

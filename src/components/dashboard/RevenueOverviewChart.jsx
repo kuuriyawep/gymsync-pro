@@ -11,7 +11,7 @@ const rangeLabels = { "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 9
 
 export default function RevenueOverviewChart({ series, range, onRangeChange, currency }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <div className="rounded-2xl border border-border bg-card p-4 text-foreground sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="font-heading font-semibold">Revenue Overview</h3>
@@ -35,19 +35,19 @@ export default function RevenueOverviewChart({ series, range, onRangeChange, cur
           <AreaChart data={series} margin={{ top: 4, right: 8, bottom: 0, left: -16 }}>
             <defs>
               <linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity={0.3} />
-                <stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
+                <stop offset="0%" stopColor="currentColor" stopOpacity={0.3} />
+                <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#888888" }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={26} />
-            <YAxis tick={{ fontSize: 11, fill: "#888888" }} axisLine={false} tickLine={false} tickFormatter={(value) => (value >= 1000 ? `$${value / 1000}k` : `$${value}`)} />
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={26} />
+            <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} tickFormatter={(value) => (value >= 1000 ? `$${value / 1000}k` : `$${value}`)} />
             <Tooltip
-              contentStyle={{ background: "#121212", border: "1px solid #1e1e1e", borderRadius: 12, fontSize: 12, color: "#ffffff" }}
-              labelStyle={{ color: "#888888" }}
+              contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: 12, fontSize: 12, color: "hsl(var(--popover-foreground))" }}
+              labelStyle={{ color: "hsl(var(--muted-foreground))" }}
               formatter={(value) => [money(value), "Revenue"]}
             />
-            <Area type="monotone" dataKey="revenue" stroke="#ffffff" strokeWidth={2} fill="url(#revenueFill)" dot={false} activeDot={{ r: 3.5, fill: "#ffffff" }} />
+            <Area type="monotone" dataKey="revenue" stroke="currentColor" strokeWidth={2} fill="url(#revenueFill)" dot={false} activeDot={{ r: 3.5, fill: "currentColor" }} />
           </AreaChart>
         </ResponsiveContainer>
       </div>

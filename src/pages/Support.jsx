@@ -1,9 +1,8 @@
 import React from "react";
 import Layout from "@/components/Layout";
 import SupportContactForm from "@/components/SupportContactForm";
-import { LifeBuoy, BookOpen, FileText, Video, Code, ArrowRight } from "lucide-react";
+import { LifeBuoy, BookOpen, FileText, Video, Code } from "lucide-react";
 import { motion } from "framer-motion";
-import { useToast } from "@/components/ui/use-toast";
 
 const resources = [
   {
@@ -33,12 +32,8 @@ const resources = [
 ];
 
 export default function Support() {
-  const { toast } = useToast();
-  const openResource = (title) =>
-    toast({ title: "Coming soon", description: `${title} is being prepared.`, variant: "default" });
-
   return (
-    <Layout>
+    <Layout dark>
       <div className="space-y-6 text-foreground sm:space-y-8">
         <div className="flex items-start gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary">
@@ -70,14 +65,9 @@ export default function Support() {
               </div>
               <ul className="space-y-1">
                 {r.links.map((l) => (
-                  <li key={l}>
-                    <button
-                      onClick={() => openResource(l)}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                    >
-                      <span>{l}</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
+                  <li key={l} className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm text-muted-foreground">
+                    <span className="min-w-0">{l}</span>
+                    <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">Soon</span>
                   </li>
                 ))}
               </ul>

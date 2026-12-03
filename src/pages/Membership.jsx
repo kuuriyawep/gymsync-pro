@@ -60,10 +60,10 @@ export default function Membership() {
     }
   };
 
-  if (!loaded && !loadError) return <Layout><PageSkeleton cards={3} rows={3} /></Layout>;
+  if (!loaded && !loadError) return <Layout dark><PageSkeleton cards={3} rows={3} /></Layout>;
 
   return (
-    <Layout>
+    <Layout dark>
       <div className="space-y-4 text-foreground sm:space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -93,7 +93,6 @@ export default function Membership() {
                   {p.price != null && <span className="text-xs font-normal text-muted-foreground"> / plan</span>}
                 </p>
                 <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
-                  <div className="flex items-center gap-2"><Calendar className="h-3.5 w-3.5" /> {p.duration}</div>
                   <div className="flex items-center gap-2"><Users className="h-3.5 w-3.5" /> {p.activeMembers} active members</div>
                 </div>
                 <div className="mt-auto flex items-center gap-2 border-t border-border pt-4">

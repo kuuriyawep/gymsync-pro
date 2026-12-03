@@ -82,6 +82,7 @@ export default function Payments() {
   const [editSaving, setEditSaving] = useState(false);
   const [viewing, setViewing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const clearFilters = () => { setQuery(""); setStatusFilter("All Status"); setPlanFilter("All Plans"); setSort("recent"); };
 
   const metrics = useMemo(() => buildRevenueMetrics(payments), [payments]);
   const pendingCount = useMemo(() => members.filter((m) => m.paymentStatus === "Pending").length, [members]);
@@ -217,6 +218,9 @@ export default function Payments() {
               <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-400"><Receipt className="w-6 h-6" /></div>
               <p className="font-semibold">No payments found</p>
               <p className="mt-1 text-sm text-muted-foreground">{payments.length === 0 ? "Recorded payments will appear here." : "Try changing your search or filters."}</p>
+              {payments.length > 0 && (
+                <button onClick={clearFilters} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Clear filters</button>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-border">
@@ -340,7 +344,7 @@ export default function Payments() {
           <button onClick={() => window.print()} className={primaryBtn}><Printer className="w-4 h-4" /> Print</button>
         </>}>
         {viewing && (
-          <div className="rounded-2xl border border-border p-5">
+          <div data-printable className="rounded-2xl border border-border p-5">
             <div className="border-b border-dashed border-border pb-4 text-center">
               <p className="text-lg font-bold">{gym.name || "Gym"}</p>
               <p className="text-xs text-muted-foreground">{gym.address || "Not available"}</p>

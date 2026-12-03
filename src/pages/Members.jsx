@@ -280,7 +280,7 @@ export default function Members() {
           </div>
         )}
 
-        <MemberMetricCards metrics={metrics} />
+        <MemberMetricCards metrics={metrics} loading={!loaded && !loadError} />
 
         {/* Lifecycle tabs + sort */}
         <div className="flex items-center gap-2">

@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Flame, CreditCard, CalendarCheck, ArrowRight, MessageSquare } from "lucide-react";
+import { Flame, CreditCard, User, ArrowRight, MessageSquare } from "lucide-react";
 import MemberLayout from "@/components/MemberLayout";
 import MemberDataState from "@/components/member/MemberDataState";
 import PortalPill from "@/components/member/PortalPill";
@@ -93,7 +93,7 @@ export default function MemberDashboard() {
         )}
 
         <Link to="/member/profile" className="flex items-center justify-center gap-2 rounded-xl border border-border p-4 text-sm font-medium hover:bg-accent">
-          <CalendarCheck className="w-5 h-5" /> View full profile
+          <User className="w-5 h-5" /> View full profile
         </Link>
       </div>
     </MemberLayout>

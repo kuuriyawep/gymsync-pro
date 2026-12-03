@@ -77,7 +77,7 @@ export default function Layout({ children, dark = false }) {
 
   const renderLink = (item, active, onClick) => (
     <Link key={item.path} to={item.path} onClick={onClick}     className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>
-      <item.icon className="w-4.5 h-4.5" strokeWidth={2} />{item.label}
+      <item.icon className="w-[18px] h-[18px]" strokeWidth={2} />{item.label}
     </Link>
   );
 
@@ -190,8 +190,8 @@ export default function Layout({ children, dark = false }) {
                 <p className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Manage</p>
                 {visibleSecondaryNav.map((item) => renderLink(item, isActive(item.path), () => setMobileMenuOpen(false)))}
                 <div className="pt-4 mt-2 border-t border-border space-y-1">
-                  <button onClick={() => setAppFeedbackOpen(true)} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent w-full"><MessageSquare className="w-4.5 h-4.5" /> Send feedback</button>
-                  <button onClick={() => logout()} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent w-full"><LogOut className="w-4.5 h-4.5" /> Log out</button>
+                  <button onClick={() => setAppFeedbackOpen(true)} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent w-full"><MessageSquare className="w-[18px] h-[18px]" /> Send feedback</button>
+                  <button onClick={() => logout()} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent w-full"><LogOut className="w-[18px] h-[18px]" /> Log out</button>
                 </div>
               </nav>
             </motion.div>

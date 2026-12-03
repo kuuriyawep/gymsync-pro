@@ -18,7 +18,7 @@ const initials = (name) => name.split(" ").map((n) => n[0]).join("").slice(0, 2)
 const emptyForm = { name: "", phone: "", email: "", specialization: "", joinDate: "", status: "Active", notes: "" };
 
 export default function Trainers() {
-  const { trainers, loading, createTrainer, updateTrainer, toggleTrainer, deleteTrainer, assignMember, removeMember } = useTrainers();
+  const { trainers, loading, error, createTrainer, updateTrainer, toggleTrainer, deleteTrainer, assignMember, removeMember } = useTrainers();
   const members = useMembers();
   const [formModal, setFormModal] = useState(false);
   const [detailsModal, setDetailsModal] = useState(false);
@@ -104,10 +104,10 @@ export default function Trainers() {
     { label: "Inactive Trainers", value: summary.inactive, icon: UserX },
   ];
 
-  if (loading) return <Layout><PageSkeleton cards={3} /></Layout>;
+  if (loading) return <Layout dark><PageSkeleton cards={3} /></Layout>;
 
   return (
-    <Layout>
+    <Layout dark>
       <div className="space-y-4 text-foreground sm:space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -130,7 +130,11 @@ export default function Trainers() {
         </div>
 
         {trainers.length === 0 ? (
-          <EmptyState icon={UserCog} title="No trainers added" description="Add your first trainer to get started." actionLabel="Add Trainer" onAction={openAdd} />
+          error ? (
+            <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">Trainers could not be loaded: {error}</div>
+          ) : (
+            <EmptyState icon={UserCog} title="No trainers added" description="Add your first trainer to get started." actionLabel="Add Trainer" onAction={openAdd} />
+          )
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {trainers.map((t) => (

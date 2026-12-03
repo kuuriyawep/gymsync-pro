@@ -7,7 +7,7 @@ function BreakdownRow({ label, value, dim }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
-        <span className={`h-2 w-2 rounded-full ${dim ? "bg-primary-foreground/25" : "bg-primary-foreground"}`} />
+        <span className={`h-2 w-2 rounded-full ${dim ? "bg-foreground/25" : "bg-foreground"}`} />
         {label}
       </span>
       <span className="text-xs font-semibold tabular-nums">{money(value)}</span>
@@ -17,7 +17,7 @@ function BreakdownRow({ label, value, dim }) {
 
 export default function RevenueHeroCard({ revenue }) {
   return (
-    <div className="col-span-2 flex flex-col rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <div className="col-span-2 flex flex-col rounded-2xl border border-border bg-card p-4 text-foreground sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium text-muted-foreground">Monthly Revenue</p>
         <TrendChip value={revenue.change} />
@@ -28,11 +28,11 @@ export default function RevenueHeroCard({ revenue }) {
           <AreaChart data={revenue.sparkline} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
             <defs>
               <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity={0.35} />
-                <stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
+                <stop offset="0%" stopColor="currentColor" stopOpacity={0.35} />
+                <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
               </linearGradient>
             </defs>
-            <Area type="monotone" dataKey="revenue" stroke="#ffffff" strokeWidth={1.5} fill="url(#sparkFill)" dot={false} />
+            <Area type="monotone" dataKey="revenue" stroke="currentColor" strokeWidth={1.5} fill="url(#sparkFill)" dot={false} />
           </AreaChart>
         </ResponsiveContainer>
       </div>

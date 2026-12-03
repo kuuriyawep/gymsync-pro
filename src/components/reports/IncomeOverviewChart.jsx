@@ -37,10 +37,10 @@ export default function IncomeOverviewChart({ series, range, onRangeChange }) {
                 <stop offset="100%" stopColor="#34d399" stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff14" vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#888888" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
-            <YAxis tickFormatter={tick} tick={{ fontSize: 11, fill: "#888888" }} axisLine={false} tickLine={false} width={48} />
-            <Tooltip contentStyle={{ background: "#121212", border: "1px solid #1e1e1e", borderRadius: 12, fontSize: 12, color: "#fff" }} labelStyle={{ color: "#888888" }} formatter={(value) => [`$${Number(value).toLocaleString()}`, "Income"]} />
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+            <YAxis tickFormatter={tick} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} width={48} />
+            <Tooltip contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: 12, fontSize: 12, color: "hsl(var(--popover-foreground))" }} labelStyle={{ color: "hsl(var(--muted-foreground))" }} formatter={(value) => [`$${Number(value).toLocaleString()}`, "Income"]} />
             <Area type="monotone" dataKey="revenue" stroke="#34d399" strokeWidth={2.5} fill="url(#incomeFill)" />
           </AreaChart>
         </ResponsiveContainer>

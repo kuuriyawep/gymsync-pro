@@ -71,7 +71,7 @@ export default function Feedback() {
   const setStatus = (status) => setActive((current) => current ? { ...current, status } : current);
 
   return (
-    <Layout>
+    <Layout dark>
       <div className="space-y-4 text-foreground sm:space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div>
