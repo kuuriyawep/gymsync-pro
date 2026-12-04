@@ -23,6 +23,11 @@ export default function PullToRefresh({ onRefresh, children, disabled = false, l
   const begin = (event) => {
     if (disabled || refreshing) return;
     if (typeof window !== "undefined" && window.scrollY > 0) return;
+    // A drag that starts inside a dialog, sheet, field or opted-out region
+    // belongs to that surface, and a pull never fires while one is open.
+    const target = event.target;
+    if (target instanceof Element && target.closest('[role="dialog"], [data-no-pull], input, textarea, select, [contenteditable="true"]')) return;
+    if (typeof document !== "undefined" && document.querySelector('[role="dialog"]')) return;
     startY.current = event.touches?.[0]?.clientY ?? 0;
     tracking.current = true;
   };

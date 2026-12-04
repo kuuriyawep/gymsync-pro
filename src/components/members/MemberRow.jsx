@@ -55,7 +55,9 @@ export default function MemberRow({ member, lastActivity, rate, onOpen, onEdit, 
         )}
       </div>
 
-      <button onClick={() => onOpen(member)} aria-label={`Open ${member.name}`} className="shrink-0 text-muted-foreground hover:text-foreground">
+      {/* On phones the row itself is the tap target, so the chevron is dropped
+          rather than crowding five controls into a 360px line. */}
+      <button onClick={() => onOpen(member)} aria-label={`Open ${member.name}`} className="hidden shrink-0 text-muted-foreground hover:text-foreground sm:block">
         <ChevronRight className="h-4 w-4" />
       </button>
     </div>

@@ -6,6 +6,7 @@ import MemberDataState from "@/components/member/MemberDataState";
 import PortalPill from "@/components/member/PortalPill";
 import { useMemberPortal } from "@/lib/memberPortalStore";
 import { membershipProgress, attendanceSummary } from "@/lib/memberPortalUtils";
+import { money } from "@/lib/gymMetrics";
 
 const card = "rounded-2xl border border-border bg-card p-5";
 
@@ -69,9 +70,9 @@ export default function MemberDashboard() {
             <PortalPill status={data.balance.status} />
           </div>
           <div className="grid grid-cols-3 text-center">
-            <div><p className="text-xs text-muted-foreground">Price</p><b>${data.balance.price}</b></div>
-            <div><p className="text-xs text-muted-foreground">Paid</p><b>${data.balance.paid}</b></div>
-            <div><p className="text-xs text-muted-foreground">Balance</p><b>${data.balance.balance}</b></div>
+            <div><p className="text-xs text-muted-foreground">Price</p><b>{money(data.balance.price)}</b></div>
+            <div><p className="text-xs text-muted-foreground">Paid</p><b>{money(data.balance.paid)}</b></div>
+            <div><p className="text-xs text-muted-foreground">Balance</p><b>{money(data.balance.balance)}</b></div>
           </div>
         </div>
 

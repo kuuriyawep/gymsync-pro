@@ -1,8 +1,10 @@
 // Inspired by react-hot-toast library
 import { useState, useEffect } from "react";
 
-const TOAST_LIMIT = 20;
-const TOAST_REMOVE_DELAY = 1000000;
+// Three at a time and a real auto-dismiss: a long session used to stack twenty
+// toasts over the page and never clear them.
+const TOAST_LIMIT = 3;
+const TOAST_REMOVE_DELAY = 6000;
 
 const actionTypes = {
   ADD_TOAST: "ADD_TOAST",
@@ -161,4 +163,4 @@ function useToast() {
   };
 }
 
-export { useToast, toast }; 
+export { useToast, toast };

@@ -115,6 +115,11 @@ export default function Members() {
     return list;
   }, [members, query, tab, payFilter, sort]);
 
+  // A busy gym can hold hundreds of members; reveal them 40 at a time instead
+  // of mounting every row on the first paint, and start over on filter changes.
+  const [visibleCount, setVisibleCount] = useState(40);
+  useEffect(() => { setVisibleCount(40); }, [query, tab, payFilter, sort]);
+
   const openAdd = () => {
     setActionMode("edit");
     setEditingId(null);
@@ -290,7 +295,7 @@ export default function Members() {
             ))}
           </div>
           <div className="relative shrink-0">
-            <button onClick={() => setSortOpen((open) => !open)} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <button onClick={() => setSortOpen((open) => !open)} aria-label="Sort members" aria-expanded={sortOpen} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
               {sortOptions.find((option) => option.key === sort)?.label} <ChevronDown className="w-3.5 h-3.5" />
             </button>
             {sortOpen && (
@@ -329,19 +334,28 @@ export default function Members() {
               </div>
             )
           ) : (
-            <div className="divide-y divide-border">
-              {filtered.map((m) => (
-                <MemberRow
-                  key={m.id}
-                  member={m}
-                  lastActivity={lastActivityFor(m, paymentIndex)}
-                  rate={rateByPlan.get(m.plan)}
-                  onOpen={(member) => { if (!member.pending) navigate(`/members/${member.id}`); }}
-                  onEdit={(member) => openEdit(member)}
-                  onDelete={(member) => setConfirmDelete(member.id)}
-                />
-              ))}
-            </div>
+            <>
+              <div className="divide-y divide-border">
+                {filtered.slice(0, visibleCount).map((m) => (
+                  <MemberRow
+                    key={m.id}
+                    member={m}
+                    lastActivity={lastActivityFor(m, paymentIndex)}
+                    rate={rateByPlan.get(m.plan)}
+                    onOpen={(member) => { if (!member.pending) navigate(`/members/${member.id}`); }}
+                    onEdit={(member) => openEdit(member)}
+                    onDelete={(member) => setConfirmDelete(member.id)}
+                  />
+                ))}
+              </div>
+              {filtered.length > visibleCount && (
+                <div className="border-t border-border px-4 py-3 text-center">
+                  <button onClick={() => setVisibleCount((count) => count + 40)} className={ghostBtn}>
+                    Show {Math.min(40, filtered.length - visibleCount)} more of {filtered.length}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -352,8 +366,9 @@ export default function Members() {
         title={actionMode === "renew" ? "Renew Membership" : editingId ? "Edit Member" : "Add New Member"}
         subtitle={actionMode === "renew" ? "Extend the member's membership and keep them active." : editingId ? "Update this member's details and membership." : "Fill in the member details to register them in your gym."}
         icon={actionMode === "renew" ? RefreshCw : UserPlus}
+        busy={saving}
         footer={<>
-          <button onClick={() => setModalOpen(false)} className={ghostBtn}>Cancel</button>
+          <button onClick={() => setModalOpen(false)} disabled={saving} className={ghostBtn}>Cancel</button>
           <button onClick={submit} disabled={saving} className={primaryBtn}>
             {saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : actionMode === "renew" ? <><RefreshCw className="w-4 h-4" /> Renew Membership</> : editingId ? "Save Changes" : <><UserPlus className="w-4 h-4" /> Add Member</>}
           </button>
@@ -439,7 +454,7 @@ export default function Members() {
           <section className="space-y-4 border-t border-border pt-5">
             <p className={sectionCls}><DollarSign className="w-3.5 h-3.5" /> Payment</p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div><label className={label}>Amount Paid ($)</label>
+              <div><label className={label}>Amount Paid</label>
                 {locksFinancials ? (
                   <div className={`${input} tabular-nums`}>{money(editingMember?.amountPaid || 0)}</div>
                 ) : (
@@ -448,7 +463,7 @@ export default function Members() {
                     {errors.amountPaid && <p className="mt-1 text-xs font-medium text-red-400">{errors.amountPaid}</p>}
                   </div>
                 )}</div>
-              <div><label className={label}>Outstanding Balance ($)</label>
+              <div><label className={label}>Outstanding Balance</label>
                 {editingId ? (
                   <div className={`${input} tabular-nums`}>{money(editingMember?.balance || 0)}</div>
                 ) : (

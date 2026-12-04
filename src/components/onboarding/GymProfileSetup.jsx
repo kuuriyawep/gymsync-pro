@@ -34,7 +34,7 @@ export default function GymProfileSetup({ value, onChange }) {
         <p className={caption}>Gym logo</p>
         <button type="button" onClick={() => fileRef.current?.click()} className="flex items-center gap-3 text-left">
           <div className="w-20 h-20 rounded-2xl border border-dashed border-border flex items-center justify-center overflow-hidden bg-muted shrink-0">
-            {value.logoUrl ? <Image src={value.logoUrl} className="w-full h-full" fittingType="fit" /> : uploading ? <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /> : <ImageIcon className="w-5 h-5 text-muted-foreground" />}
+            {value.logoUrl ? <Image src={value.logoUrl} alt="Gym logo preview" className="w-full h-full" fittingType="fit" /> : uploading ? <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /> : <ImageIcon className="w-5 h-5 text-muted-foreground" />}
           </div>
           <div className="text-left"><p className="text-sm font-medium">{value.logoUrl ? "Change logo" : "Upload logo"}</p><p className="text-xs text-muted-foreground">{uploadError || "PNG or JPG, square"}</p></div>
         </button>

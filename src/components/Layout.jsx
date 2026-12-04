@@ -183,7 +183,7 @@ export default function Layout({ children, dark = false }) {
             <motion.div initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }} transition={{ type: "tween", duration: 0.25 }} className="absolute left-0 top-0 bottom-0 w-72 bg-background text-foreground flex flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
               <div className="flex items-center justify-between px-5 h-16 border-b border-border">
                 <div className="flex items-center gap-2"><ProfileImage src={gym.logoUrl} alt={gym.isLoading ? "Loading…" : gym.name} fallback={<Dumbbell className="w-4 h-4" />} className="w-9 h-9" shape="rounded" dark /><span className="font-bold text-lg truncate">{gym.isLoading ? "Loading…" : gym.name}</span></div>
-                <button onClick={() => setMobileMenuOpen(false)} className="p-2 rounded-lg hover:bg-accent"><X className="w-5 h-5" /></button>
+                <button onClick={() => setMobileMenuOpen(false)} aria-label="Close menu" className="p-2 rounded-lg hover:bg-accent"><X className="w-5 h-5" /></button>
               </div>
               <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
                 <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Menu</p>

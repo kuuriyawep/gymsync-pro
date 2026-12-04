@@ -125,24 +125,26 @@
   }
 
   /* Printing a receipt must print the receipt, not the whole app shell
-     (sidebar, header, bottom bar, and the page behind the dialog). */
+     (sidebar, header, bottom bar, and the page behind the dialog). Scoped to
+     pages that actually carry a [data-printable] region, so printing anything
+     else keeps its normal layout instead of losing every header. */
   @media print {
-    header,
-    aside,
-    nav {
+    body:has([data-printable]) header,
+    body:has([data-printable]) aside,
+    body:has([data-printable]) nav {
       display: none !important;
     }
 
-    body * {
+    body:has([data-printable]) * {
       visibility: hidden;
     }
 
-    [data-printable],
-    [data-printable] * {
+    body:has([data-printable]) [data-printable],
+    body:has([data-printable]) [data-printable] * {
       visibility: visible;
     }
 
-    [data-printable] {
+    body:has([data-printable]) [data-printable] {
       position: fixed;
       top: 0;
       left: 0;

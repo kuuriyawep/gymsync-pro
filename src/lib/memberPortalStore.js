@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { invokeWithAuth } from "@/lib/invokeWithAuth";
 import { supabase } from "@/lib/supabaseClient";
 import { gymToday } from "@/lib/gymTime";
+import { setMoneyCurrency } from "@/lib/gymMetrics";
 
 const listeners = new Set();
 let state = { data: null, loaded: false, loading: false, error: "" };
@@ -18,7 +19,9 @@ export async function loadMemberPortal(force = false) {
   if (state.loaded && !force) return state.data;
   if (pending) return pending;
   state = { ...state, loading: true, error: "" }; emit();
-  pending = invoke("memberData").then((result) => { state = { data: result.member, loaded: true, loading: false, error: "" }; emit(); return result.member; }).catch((error) => { state = { data: null, loaded: true, loading: false, error: message(error) }; emit(); return null; }).finally(() => { pending = null; });
+  // The member portal is not signed in through the gym profile, so the gym's
+  // chosen currency arrives with the member payload instead.
+  pending = invoke("memberData").then((result) => { setMoneyCurrency(result.member?.currency); state = { data: result.member, loaded: true, loading: false, error: "" }; emit(); return result.member; }).catch((error) => { state = { data: null, loaded: true, loading: false, error: message(error) }; emit(); return null; }).finally(() => { pending = null; });
   return pending;
 }
 export async function joinGym(phone, fullName) {

@@ -3,11 +3,8 @@
 // membership_plans / payments rows). Nothing here is mocked: every number is a
 // calculation over real records for the signed-in gym.
 
-import { GYM_TIME_ZONE } from "./gymTime.js";
+import { GYM_TIME_ZONE, addDays, addMonths, gymDateKey, gymToday } from "./gymTime.js";
 
-const DAY = 86400000;
-
-const atStartOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
 // Every amount in the app is rendered through money(). It used to hardcode a
 // dollar sign while Settings offered a currency selector, so a gym that chose
@@ -50,10 +47,15 @@ export function parseDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-const between = (value, start, end) => {
-  const date = parseDate(value);
-  return Boolean(date) && date >= start && date <= end;
+// Every bucket boundary below is a gym calendar day ("YYYY-MM-DD" in
+// Africa/Mogadishu). A payment taken at 01:00 in Mogadishu must land in the
+// gym's day — the browser's own date differs by three hours.
+const dayKeyOf = (value) => gymDateKey(value);
+const inDayRange = (payment, startKey, endKey) => {
+  const key = dayKeyOf(payment.paidAt);
+  return Boolean(key) && key >= startKey && key <= endKey;
 };
+const dayLabel = (key) => new Date(`${key}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 const total = (rows) => rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
 const receivedPayments = (payments) => (payments || []).filter((payment) => Number(payment.amount) > 0);
@@ -122,20 +124,18 @@ export function memberDisplayStatus(member) {
 // membership record) and everything else, plus the month-over-month change and
 // a 30-day sparkline.
 export function buildRevenueMetrics(payments = []) {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prevMonthEnd = new Date(monthStart.getTime() - 1);
+  const todayKey = gymToday();
+  const monthStartKey = `${todayKey.slice(0, 7)}-01`;
+  const prevMonthStartKey = addMonths(monthStartKey, -1);
+  const prevMonthEndKey = addDays(monthStartKey, -1);
   const paid = receivedPayments(payments);
-  const thisMonth = paid.filter((payment) => between(payment.paidAt, monthStart, now));
-  const lastMonth = paid.filter((payment) => between(payment.paidAt, prevMonthStart, prevMonthEnd));
+  const thisMonth = paid.filter((payment) => inDayRange(payment, monthStartKey, todayKey));
+  const lastMonth = paid.filter((payment) => inDayRange(payment, prevMonthStartKey, prevMonthEndKey));
   const membership = thisMonth.filter((payment) => payment.membershipId);
   const others = thisMonth.filter((payment) => !payment.membershipId);
-  const firstDay = atStartOfDay(new Date(now.getTime() - 29 * DAY));
   const sparkline = Array.from({ length: 30 }, (_, index) => {
-    const start = new Date(firstDay.getTime() + index * DAY);
-    const end = new Date(start.getTime() + DAY - 1);
-    return { label: start.toLocaleDateString("en-US", { month: "short", day: "numeric" }), revenue: total(paid.filter((payment) => between(payment.paidAt, start, end))) };
+    const key = addDays(todayKey, index - 29);
+    return { label: dayLabel(key), revenue: total(paid.filter((payment) => inDayRange(payment, key, key))) };
   });
   return {
     total: total(thisMonth),
@@ -148,23 +148,21 @@ export function buildRevenueMetrics(payments = []) {
 
 // Revenue chart buckets: daily for 7d / 30d, weekly for 90d.
 export function buildRevenueSeries(payments = [], range = "30d") {
-  const now = new Date();
+  const todayKey = gymToday();
   const paid = receivedPayments(payments);
   if (range === "90d") {
     const weeks = 13;
-    const firstWeek = atStartOfDay(new Date(now.getTime() - (weeks * 7 - 1) * DAY));
+    const firstWeekKey = addDays(todayKey, -(weeks * 7 - 1));
     return Array.from({ length: weeks }, (_, index) => {
-      const start = new Date(firstWeek.getTime() + index * 7 * DAY);
-      const end = new Date(start.getTime() + 7 * DAY - 1);
-      return { label: start.toLocaleDateString("en-US", { month: "short", day: "numeric" }), revenue: total(paid.filter((payment) => between(payment.paidAt, start, end))) };
+      const startKey = addDays(firstWeekKey, index * 7);
+      const endKey = addDays(startKey, 6);
+      return { label: dayLabel(startKey), revenue: total(paid.filter((payment) => inDayRange(payment, startKey, endKey))) };
     });
   }
   const days = range === "7d" ? 7 : 30;
-  const firstDay = atStartOfDay(new Date(now.getTime() - (days - 1) * DAY));
   return Array.from({ length: days }, (_, index) => {
-    const start = new Date(firstDay.getTime() + index * DAY);
-    const end = new Date(start.getTime() + DAY - 1);
-    return { label: start.toLocaleDateString("en-US", { month: "short", day: "numeric" }), revenue: total(paid.filter((payment) => between(payment.paidAt, start, end))) };
+    const key = addDays(todayKey, index - (days - 1));
+    return { label: dayLabel(key), revenue: total(paid.filter((payment) => inDayRange(payment, key, key))) };
   });
 }
 
@@ -172,27 +170,27 @@ export function buildRevenueSeries(payments = [], range = "30d") {
 // (rebuilt from membership periods, so renewals and expired rows are read from
 // their real history rather than guessed).
 export function buildMemberMetrics(members = [], memberships = []) {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const asOf = new Date(monthStart.getTime() - 1);
+  const monthStartKey = `${gymToday().slice(0, 7)}-01`;
+  const asOfKey = addDays(monthStartKey, -1);
+  const expiringByKey = addDays(asOfKey, 7);
   const countBy = (status) => members.filter((member) => member.status === status).length;
   const existingThen = members.filter((member) => {
-    const created = parseDate(member.createdAt || member.registeredDate);
-    return created && created <= asOf;
+    const created = dayKeyOf(member.createdAt || member.registeredDate);
+    return created && created <= asOfKey;
   });
   const covering = (memberId) => memberships.filter((membership) => {
-    const start = parseDate(membership.startDate);
-    const end = parseDate(membership.endDate);
-    return membership.memberId === memberId && start && start <= asOf && (!membership.endDate || (end && end >= asOf));
+    const start = dayKeyOf(membership.startDate);
+    const end = dayKeyOf(membership.endDate);
+    return membership.memberId === memberId && start && start <= asOfKey && (!membership.endDate || (end && end >= asOfKey));
   });
   const activeThen = existingThen.filter((member) => member.status !== "Suspended" && covering(member.id).length > 0).length;
   const expiringThen = existingThen.filter((member) => memberships.some((membership) => {
-    const end = parseDate(membership.endDate);
-    return membership.memberId === member.id && end && end >= asOf && end <= new Date(asOf.getTime() + 7 * DAY);
+    const end = dayKeyOf(membership.endDate);
+    return membership.memberId === member.id && end && end >= asOfKey && end <= expiringByKey;
   })).length;
   const expiredThen = existingThen.filter((member) => memberships.some((membership) => {
-    const end = parseDate(membership.endDate);
-    return membership.memberId === member.id && end && end < asOf;
+    const end = dayKeyOf(membership.endDate);
+    return membership.memberId === member.id && end && end < asOfKey;
   })).length;
   const pendingThen = existingThen.filter((member) => covering(member.id).some((membership) => Number(membership.amountDue || 0) > Number(membership.amountPaid || 0))).length;
   const active = countBy("Active");

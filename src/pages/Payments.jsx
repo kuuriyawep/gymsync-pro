@@ -14,7 +14,7 @@ import PullToRefresh from "@/components/PullToRefresh";
 import { loadMembers, useMembers, useGymAnalytics, useMembersLoaded, useMembersError, recordPayment, updatePayment } from "@/lib/memberStore";
 import DataErrorBanner from "@/components/DataErrorBanner";
 import { useGym } from "@/lib/gymStore";
-import { buildRevenueMetrics, money, planRate } from "@/lib/gymMetrics";
+import { activeMoneyCurrency, buildRevenueMetrics, money, planRate } from "@/lib/gymMetrics";
 import { card, ghostBtn, input, label, primaryBtn, textarea } from "@/lib/uiClasses";
 import { format, parseISO, isValid } from "date-fns";
 import { gymToday } from "@/lib/gymTime";
@@ -85,6 +85,11 @@ export default function Payments() {
   const clearFilters = () => { setQuery(""); setStatusFilter("All Status"); setPlanFilter("All Plans"); setSort("recent"); };
 
   const metrics = useMemo(() => buildRevenueMetrics(payments), [payments]);
+
+  // Long payment histories reveal 40 rows at a time rather than mounting the
+  // whole ledger; changing a filter starts the window over.
+  const [visibleCount, setVisibleCount] = useState(40);
+  useEffect(() => { setVisibleCount(40); }, [query, planFilter, statusFilter, sort]);
   const pendingCount = useMemo(() => members.filter((m) => m.paymentStatus === "Pending").length, [members]);
   const overdueCount = useMemo(() => members.filter((m) => m.paymentStatus === "Overdue").length, [members]);
   const planOptions = useMemo(() => [...new Set(members.map((m) => m.plan).filter(Boolean))].sort(), [members]);
@@ -198,7 +203,7 @@ export default function Payments() {
               <p className="text-xs text-muted-foreground">{filtered.length} of {payments.length} payments</p>
             </div>
             <div className="relative shrink-0">
-              <button onClick={() => setSortOpen((open) => !open)} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+              <button onClick={() => setSortOpen((open) => !open)} aria-label="Sort payments" aria-expanded={sortOpen} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
                 {sortOptions.find((option) => option.key === sort)?.label} <ChevronDown className="w-3.5 h-3.5" />
               </button>
               {sortOpen && (
@@ -223,18 +228,27 @@ export default function Payments() {
               )}
             </div>
           ) : (
-            <div className="divide-y divide-border">
-              {filtered.map((payment) => <PaymentRow key={payment.id} payment={payment} onOpen={() => openDetails(payment)} />)}
-            </div>
+            <>
+              <div className="divide-y divide-border">
+                {filtered.slice(0, visibleCount).map((payment) => <PaymentRow key={payment.id} payment={payment} onOpen={() => openDetails(payment)} />)}
+              </div>
+              {filtered.length > visibleCount && (
+                <div className="border-t border-border px-4 py-3 text-center">
+                  <button onClick={() => setVisibleCount((count) => count + 40)} className={ghostBtn}>
+                    Show {Math.min(40, filtered.length - visibleCount)} more of {filtered.length}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
       </PullToRefresh>
 
       {/* Record Payment */}
-      <Modal open={recordOpen} onClose={() => setRecordOpen(false)} title="Record Payment" subtitle="Record a payment for this member." icon={Wallet}
+      <Modal open={recordOpen} onClose={() => setRecordOpen(false)} title="Record Payment" subtitle="Record a payment for this member." icon={Wallet} preventClose={saving}
         footer={<>
-          <button onClick={() => setRecordOpen(false)} className={ghostBtn}>Cancel</button>
+          <button onClick={() => setRecordOpen(false)} disabled={saving} className={ghostBtn}>Cancel</button>
           <button onClick={submit} disabled={saving} className={primaryBtn}><Wallet className="w-4 h-4" /> {saving ? "Recording..." : "Record Payment"}</button>
         </>}>
         <div className="space-y-5">
@@ -258,7 +272,7 @@ export default function Payments() {
 
           <div>
             <div className="flex items-baseline justify-between">
-              <label className={label}>Amount ($)</label>
+              <label className={label}>Amount</label>
               {selectedMember && <span className="text-[11px] text-muted-foreground">Balance {money(Math.max(0, Number(selectedMember.balance || 0)))}</span>}
             </div>
             {dueAmount > 0 && (
@@ -270,7 +284,7 @@ export default function Payments() {
             <div className="relative">
               <DollarSign className="pointer-events-none absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-muted-foreground" />
               <input type="number" min="0" step="0.01" className={`${input} pl-9 pr-14`} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">USD</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{activeMoneyCurrency()}</span>
             </div>
           </div>
 

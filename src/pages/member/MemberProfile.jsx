@@ -6,6 +6,7 @@ import PortalPill from "@/components/member/PortalPill";
 import PhotoPicker from "@/components/PhotoPicker";
 import { updateMemberPhoto, useMemberPortal } from "@/lib/memberPortalStore";
 import { membershipProgress } from "@/lib/memberPortalUtils";
+import { money } from "@/lib/gymMetrics";
 import { useAuth } from "@/lib/AuthContext";
 
 const card = "rounded-2xl border border-border bg-card p-5";
@@ -69,7 +70,7 @@ export default function MemberProfile() {
           </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div><p className="text-xs text-muted-foreground">Plan</p><b>{data.membership.plan}</b></div>
-            <div><p className="text-xs text-muted-foreground">Price</p><b>${data.membership.price}</b></div>
+            <div><p className="text-xs text-muted-foreground">Price</p><b>{money(data.membership.price)}</b></div>
             <div><p className="text-xs text-muted-foreground">Start</p><b>{data.membership.startDate || "—"}</b></div>
             <div><p className="text-xs text-muted-foreground">Expiry</p><b>{data.membership.expiryDate || "—"}</b></div>
           </div>
@@ -77,7 +78,7 @@ export default function MemberProfile() {
           {data.balance?.balance > 0 && (
             <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
               <p className="text-xs text-muted-foreground">Outstanding Balance</p>
-              <p className="text-lg font-bold text-amber-600 dark:text-amber-400">${data.balance.balance}</p>
+              <p className="text-lg font-bold text-amber-600 dark:text-amber-400">{money(data.balance.balance)}</p>
             </div>
           )}
         </div>

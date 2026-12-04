@@ -51,6 +51,7 @@ export default function Sheet({
   onBack,
   headerRight,
   children,
+  busy = false,
 }) {
   const desktop = useIsDesktop();
   const [snap, setSnap] = useState(SNAPS[1]);
@@ -110,9 +111,10 @@ export default function Sheet({
         {headerRight}
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => { if (!busy) onClose(); }}
+          disabled={busy}
           aria-label="Close"
-          className="-mr-1 shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="-mr-1 shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
         >
           <X className="h-5 w-5" />
         </button>
@@ -133,9 +135,9 @@ export default function Sheet({
     return (
       <DrawerPrimitive.Root
         open={open}
-        onOpenChange={(next) => { if (!next) onClose(); }}
+        onOpenChange={(next) => { if (!next && !busy) onClose(); }}
         direction="right"
-        dismissible
+        dismissible={!busy}
         modal
       >
         <DrawerPrimitive.Portal>
@@ -151,9 +153,9 @@ export default function Sheet({
   return (
     <DrawerPrimitive.Root
       open={open}
-      onOpenChange={(next) => { if (!next) onClose(); }}
+      onOpenChange={(next) => { if (!next && !busy) onClose(); }}
       direction="bottom"
-      dismissible
+      dismissible={!busy}
       modal
       snapPoints={SNAPS}
       activeSnapPoint={snap}
