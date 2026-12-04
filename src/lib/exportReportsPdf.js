@@ -2,6 +2,7 @@
 // Uses ONLY the already-authorized analytics data from buildLiveGymAnalytics.
 import { jsPDF } from "jspdf";
 import { gymToday } from "@/lib/gymTime";
+import { money } from "@/lib/gymMetrics";
 
 export function downloadReportsPdf(data, label) {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
@@ -56,7 +57,7 @@ export function downloadReportsPdf(data, label) {
   kv("Active Members", s.activeMembers || 0);
   kv("Expiring Soon", s.expiringSoon || 0);
   kv("Expired Members", s.expired || 0);
-  kv("Monthly Revenue", "$" + (s.monthlyRevenue || 0).toLocaleString());
+  kv("Monthly Revenue", money(s.monthlyRevenue || 0));
   kv("Active Trainers", s.activeTrainers || 0);
   y += 8;
 
@@ -65,7 +66,7 @@ export function downloadReportsPdf(data, label) {
   var rev = data.revenue || {};
   Object.keys(rev).forEach(function (key) {
     var cap = key.charAt(0).toUpperCase() + key.slice(1);
-    kv(cap + " Revenue", "$" + (rev[key] || 0).toLocaleString());
+    kv(cap + " Revenue", money(rev[key] || 0));
   });
   y += 8;
 
@@ -105,7 +106,7 @@ export function downloadReportsPdf(data, label) {
   // Selected-period totals match the time-series buckets shown on the Reports page.
   const series = data.series || [];
   section("Selected Period Totals - " + (label || "Selected period"));
-  kv("Revenue", "$" + series.reduce((sum, item) => sum + Number(item.revenue || 0), 0).toLocaleString());
+  kv("Revenue", money(series.reduce((sum, item) => sum + Number(item.revenue || 0), 0)));
   kv("New Members", series.reduce((sum, item) => sum + Number(item.newMembers || 0), 0));
   kv("Renewals", series.reduce((sum, item) => sum + Number(item.renewals || 0), 0));
   kv("Expired Memberships", series.reduce((sum, item) => sum + Number(item.expired || 0), 0));

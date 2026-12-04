@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { invokeWithAuth } from "@/lib/invokeWithAuth";
+import { setMoneyCurrency } from "@/lib/gymMetrics";
 
 const emptyGym = {
   name: "",
@@ -29,6 +30,7 @@ export async function loadGym() {
     loadingPromise = invokeWithAuth("gymAccess", { operation: "getGymProfile" })
       .then((response) => {
         state = { ...emptyGym, ...response.data.gym, membershipDefaults: { ...emptyGym.membershipDefaults, ...(response.data.gym?.membershipDefaults || {}) }, membershipPlans: Array.isArray(response.data.membershipPlans) ? response.data.membershipPlans : [], isLoading: false };
+        setMoneyCurrency(state.membershipDefaults.currency);
         loaded = true;
         emit();
         return state;
@@ -60,6 +62,7 @@ export async function setMembershipDefaults(membershipDefaults) {
     membershipDefaults,
   });
   state = { ...state, membershipDefaults: response.data.membershipDefaults, isLoading: false };
+  setMoneyCurrency(state.membershipDefaults?.currency);
   emit();
   return state;
 }
@@ -77,6 +80,7 @@ export async function setNotificationSettings(notifications) {
 
 export function resetGymStore() {
   state = { ...emptyGym };
+  setMoneyCurrency("USD");
   loaded = false;
   loadingPromise = null;
   emit();

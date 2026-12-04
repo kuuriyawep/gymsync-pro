@@ -132,7 +132,7 @@ export default function Payments() {
     try {
       await updatePayment(payload);
       setEditOpen(false);
-      toast({ title: "Payment updated", description: `$${payload.amount} · ${editing.name}` });
+      toast({ title: "Payment updated", description: `${money(payload.amount)} · ${editing.name}` });
     } catch (error) {
       toast({ title: "Update failed", description: error.message || "Unable to update payment." });
     } finally {
@@ -154,7 +154,7 @@ export default function Payments() {
     try {
       await recordPayment({ ...form, memberId: member.id, amount: Number(form.amount) });
       setRecordOpen(false);
-      toast({ title: "Payment recorded successfully", description: `$${form.amount} · ${form.name}` });
+      toast({ title: "Payment recorded successfully", description: `${money(form.amount)} · ${form.name}` });
     } catch (error) {
       setFormError(error.message || "Unable to record payment.");
     } finally {

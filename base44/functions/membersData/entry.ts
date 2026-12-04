@@ -16,6 +16,23 @@ const cleanText = (value: unknown, max: number) =>
 const cleanName = (value: unknown) => cleanText(value, 80).replace(/[<>{}\\/|]/g, '').trim();
 const cleanPhone = (value: unknown) => cleanText(value, 25).replace(/[^\d+\s()-]/g, '');
 
+// A payment reference must be unique per transaction. Deriving it from the
+// member counter or Date.now() repeated the same reference for two payments
+// taken in the same millisecond, and reused TXN-1001 for every member's first
+// payment — which made a receipt impossible to trace back to one charge.
+const paymentReference = () => 'TXN-' + Array.from(crypto.getRandomValues(new Uint8Array(5)))
+  .map((b: number) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+
+// Date-only values come from a client form. Without this check a malformed or
+// reversed range was stored as-is, and every later comparison ("expires today",
+// report windows, renewals) silently read the member as expired.
+const isDateOnly = (value: unknown) => {
+  const text = String(value || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  return Number.isFinite(new Date(`${text}T00:00:00Z`).getTime());
+};
+const validPeriod = (start: unknown, end: unknown) => isDateOnly(start) && isDateOnly(end) && String(start) <= String(end);
+
 export default async function(req: Request): Promise<Response> {
   try {
     const base44 = createClientFromRequest(req);
@@ -83,16 +100,23 @@ export default async function(req: Request): Promise<Response> {
     // audit_logs.actor_id is a Supabase Auth UUID. Legacy Base44 identities are
     // not UUIDs, so only attach actor_id when the canonical Supabase identity
     // is available; the gym/action/entity still make the event auditable.
-    const audit = async (action: string, entityId: string | null, metadata: Record<string, any> = {}) => {
-      const actorId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(access.userId) ? access.userId : null;
-      await insert('audit_logs', {
-        gym_id: gym.id,
-        actor_id: actorId,
-        action,
-        entity_type: 'payment',
-        entity_id: entityId,
-        metadata
-      });
+    // entity_type used to be hardcoded to 'payment', so a member or plan change
+    // was filed in the audit trail as a payment. It is now explicit, and an
+    // audit failure can never fail an operation that already succeeded.
+    const audit = async (action: string, entityType: 'payment' | 'member' | 'plan', entityId: string | null, metadata: Record<string, any> = {}) => {
+      try {
+        const actorId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(access.userId) ? access.userId : null;
+        await insert('audit_logs', {
+          gym_id: gym.id,
+          actor_id: actorId,
+          action,
+          entity_type: entityType,
+          entity_id: entityId,
+          metadata
+        });
+      } catch {
+        // Audit is best-effort: the gym action has already been applied.
+      }
     };
     if (operation === 'bootstrap' && !readMembers && !readPayments) return deny();
     if (operation === 'memberDetails' && !readMembers) return deny();
@@ -141,15 +165,13 @@ export default async function(req: Request): Promise<Response> {
       });
       return byWindow || memberships[0] || null;
     };
-    const ensurePlan = async (name: string, price: number) => {
+    // Plans are priced by the owner on the Membership page. This used to create
+    // a missing plan on the fly at the price the caller passed — which was 0 —
+    // so a mistyped plan name quietly registered a member on a free plan. An
+    // unknown plan is now refused instead of invented.
+    const ensurePlan = async (name: string) => {
       const found = await select('membership_plans', `gym_id=eq.${gymFilter}&name=eq.${encodeURIComponent(name)}&select=*&limit=1`);
-      if (found[0]) return found[0];
-      // Creating a plan is a plans.write operation. A staff member may use an
-      // existing plan while registering/editing a member, but must not be able
-      // to create a new plan as a side effect of a member write.
-      if (!writePlans) throw new Error('Membership plan not found');
-      const durations: Record<string, number> = { Monthly: 1, '3 Months': 3, '6 Months': 6, Custom: 1 };
-      return (await insert('membership_plans', { gym_id: gym.id, name, duration_months: durations[name] || 1, price, is_active: true }))[0];
+      return found[0] || null;
     };
 
     if (operation === 'memberDetails') {
@@ -165,9 +187,9 @@ export default async function(req: Request): Promise<Response> {
       try { memberMetadata = JSON.parse(owned[0].notes || '{}'); } catch { memberMetadata = {}; }
       const [payments, attendance, memberships, plans] = await Promise.all([
         readPayments
-          ? select('payments', `member_id=eq.${memberId}&gym_id=eq.${gymFilter}&select=*&order=paid_at.desc`)
+          ? select('payments', `member_id=eq.${memberId}&gym_id=eq.${gymFilter}&select=*&order=paid_at.desc&limit=100`)
           : Promise.resolve([]),
-        select('attendance', `member_id=eq.${memberId}&gym_id=eq.${gymFilter}&select=*&order=check_in_at.desc`),
+        select('attendance', `member_id=eq.${memberId}&gym_id=eq.${gymFilter}&select=*&order=check_in_at.desc&limit=120`),
         select('memberships', `member_id=eq.${memberId}&gym_id=eq.${gymFilter}&select=*&order=created_at.desc`),
         select('membership_plans', `gym_id=eq.${gymFilter}&select=*`)
       ]);
@@ -227,6 +249,7 @@ export default async function(req: Request): Promise<Response> {
       const input = body.member || {};
       if (cleanName(input.name).length < 2 || !cleanPhone(input.phone)) return Response.json({ error: 'A member name and phone number are required' }, { status: 400 });
       if (!input.gender || !['Male', 'Female'].includes(input.gender)) return Response.json({ error: 'Gender is required' }, { status: 400 });
+      if (!validPeriod(input.startDate, input.expiryDate)) return Response.json({ error: 'A valid membership start and expiry date are required' }, { status: 400 });
       const rows = await select('members', `gym_id=eq.${gymFilter}&select=notes`);
       const numbers = rows.map((row: { notes: string }) => { try { return Number(JSON.parse(row.notes || '{}').memberId?.split('-')[1]) || 1000; } catch { return 1000; } });
       const next = Math.max(1000, ...numbers) + 1;
@@ -237,7 +260,8 @@ export default async function(req: Request): Promise<Response> {
       // somehow doesn't exist yet, it's created at $0 rather than trusting an
       // arbitrary frontend price; the real fix in that case is adding the
       // plan properly on the Membership page.
-      const plan = await ensurePlan(input.plan || 'Monthly', 0);
+      const plan = await ensurePlan(input.plan || 'Monthly');
+      if (!plan) return Response.json({ error: 'That membership plan does not exist yet. Create it on the Membership page first.' }, { status: 400 });
       const amountDue = Number(plan.price) || 0;
       // Never let a recorded payment exceed what's actually owed — same
       // capping rule recordPayment already applies, so a balance can't go
@@ -253,10 +277,11 @@ export default async function(req: Request): Promise<Response> {
       // it exceeds amountDue) — only the membership's running balance is
       // capped, the payment history itself is never altered.
       if (amountPaid > 0) {
-        await insert('payments', { gym_id: gym.id, member_id: member.id, membership_id: membership.id, amount: amountPaid, method: normalizeMethod(String(input.paymentMethod || 'Cash')), reference: `TXN-${next}`, note: 'Initial membership payment', paid_at: resolvePaidAt(input.startDate) });
+        await insert('payments', { gym_id: gym.id, member_id: member.id, membership_id: membership.id, amount: amountPaid, method: normalizeMethod(String(input.paymentMethod || 'Cash')), reference: paymentReference(), note: 'Initial membership payment', paid_at: resolvePaidAt(input.startDate) });
         await notifyOwner('payments', 'Payment received', `${member.full_name} paid $${Number(amountPaid).toLocaleString()}`);
       }
       await notifyOwner('newMembers', 'New member registered', `${member.full_name} joined ${gym.name}`);
+      await audit('member.created', 'member', member.id, { name: member.full_name, plan: plan.name, amount_due: amountDue, amount_paid: amountPaid });
     }
 
     if (operation === 'update') {
@@ -264,6 +289,7 @@ export default async function(req: Request): Promise<Response> {
       const id = encodeURIComponent(String(body.id || ''));
       const owned = await select('members', `id=eq.${id}&gym_id=eq.${gymFilter}&select=id,notes&limit=1`);
       if (!owned[0]) return Response.json({ error: 'Member not found' }, { status: 404 });
+      if (!validPeriod(input.startDate, input.expiryDate)) return Response.json({ error: 'A valid membership start and expiry date are required' }, { status: 400 });
       let existingMetadata: any = {};
       try { existingMetadata = JSON.parse(owned[0].notes || '{}'); } catch { existingMetadata = {}; }
       const amountPaid = Number(input.amountPaid) || 0;
@@ -275,7 +301,8 @@ export default async function(req: Request): Promise<Response> {
       await update('members', `id=eq.${id}&gym_id=eq.${gymFilter}`, { full_name: cleanName(input.name), phone: cleanPhone(input.phone), email: input.email ? cleanText(input.email, 254).toLowerCase() : null, avatar_url: input.photoUrl || null, notes: metadata, status: memberStatus(String(input.status)) });
       // Editing a member must never silently rewrite the financial ledger.
       // Amount paid changes belong to a payment transaction (or renewal).
-      const plan = await ensurePlan(input.plan || 'Monthly', 0);
+      const plan = await ensurePlan(input.plan || 'Monthly');
+      if (!plan) return Response.json({ error: 'That membership plan does not exist yet. Create it on the Membership page first.' }, { status: 400 });
       const amountDue = Number(plan.price) || 0;
       const existingMemberships = await select('memberships', `member_id=eq.${id}&gym_id=eq.${gymFilter}&select=id,amount_paid&order=created_at.desc&limit=1`);
       const latestMembership = existingMemberships[0];
@@ -289,6 +316,7 @@ export default async function(req: Request): Promise<Response> {
       } else {
         await insert('memberships', { member_id: owned[0].id, gym_id: gym.id, plan_id: plan.id, start_date: input.startDate, end_date: input.expiryDate, amount_due: amountDue, amount_paid: 0, status: membershipStatusForDates(input.expiryDate) });
       }
+      await audit('member.updated', 'member', String(body.id || ''), { plan: plan.name, amount_due: amountDue, start_date: input.startDate, end_date: input.expiryDate, status: input.status || '' });
     }
 
     if (operation === 'renew') {
@@ -298,11 +326,12 @@ export default async function(req: Request): Promise<Response> {
       if (!memberIdRaw) return Response.json({ error: 'Member not found' }, { status: 404 });
       const owned = await select('members', `id=eq.${id}&gym_id=eq.${gymFilter}&select=id,full_name,notes&limit=1`);
       if (!owned[0]) return Response.json({ error: 'Member not found' }, { status: 404 });
-      const plan = await ensurePlan(input.plan || 'Monthly', 0);
+      const plan = await ensurePlan(input.plan || 'Monthly');
+      if (!plan) return Response.json({ error: 'That membership plan does not exist yet. Create it on the Membership page first.' }, { status: 400 });
       const amountDue = Number(plan.price) || 0;
       const renewalPayment = Number(input.amountPaid) || 0;
       if (!Number.isFinite(renewalPayment) || renewalPayment < 0) return Response.json({ error: 'Invalid renewal payment amount' }, { status: 400 });
-      if (!input.startDate || !input.expiryDate) return Response.json({ error: 'Renewal start and expiry dates are required' }, { status: 400 });
+      if (!validPeriod(input.startDate, input.expiryDate)) return Response.json({ error: 'A valid renewal start and expiry date are required' }, { status: 400 });
       const cappedPaid = Math.min(amountDue, renewalPayment);
       // Close the previous current period before creating the new renewal.
       // Its dates, plan and payment history remain unchanged; only its lifecycle
@@ -339,14 +368,20 @@ export default async function(req: Request): Promise<Response> {
             status: 'active'
           }))[0];
       if (renewalPayment > 0) {
-        await insert('payments', { gym_id: gym.id, member_id: owned[0].id, membership_id: membership.id, amount: renewalPayment, method: normalizeMethod(String(input.paymentMethod || 'Cash')), reference: `TXN-${Date.now()}`, note: 'Membership renewal payment', paid_at: resolvePaidAt(input.startDate) });
+        await insert('payments', { gym_id: gym.id, member_id: owned[0].id, membership_id: membership.id, amount: renewalPayment, method: normalizeMethod(String(input.paymentMethod || 'Cash')), reference: paymentReference(), note: 'Membership renewal payment', paid_at: resolvePaidAt(input.startDate) });
         await notifyOwner('payments', 'Payment received', `${owned[0].full_name} paid $${Number(renewalPayment).toLocaleString()} for renewal`);
       }
+      await audit('member.renewed', 'member', owned[0].id, { plan: plan.name, amount_due: amountDue, amount_paid: renewalPayment, start_date: input.startDate, end_date: input.expiryDate, reused_period: samePeriod });
     }
 
     if (operation === 'delete') {
       const id = encodeURIComponent(String(body.id || ''));
+      // Read the row first: a delete that matched nothing used to return 200
+      // and leave the audit trail claiming a member was removed.
+      const rows = await select('members', `id=eq.${id}&gym_id=eq.${gymFilter}&select=id,full_name&limit=1`);
+      if (!rows[0]) return Response.json({ error: 'Member not found' }, { status: 404 });
       await request(`members?id=eq.${id}&gym_id=eq.${gymFilter}`, { method: 'DELETE' });
+      await audit('member.deleted', 'member', rows[0].id, { name: rows[0].full_name });
     }
 
     if (operation === 'recordPayment') {
@@ -368,9 +403,9 @@ export default async function(req: Request): Promise<Response> {
         return Response.json({ error: 'This payment was just recorded, so it was not saved a second time. If it is a separate payment, wait a minute and record it again.' }, { status: 409 });
       }
       const membership = await findMembershipForPaymentDate(String(input.memberId), paymentDate);
-      const reference = `TXN-${Date.now()}`;
+      const reference = paymentReference();
       const payment = (await insert('payments', { gym_id: gym.id, member_id: owned[0].id, membership_id: membership?.id || null, amount, method: normalizeMethod(String(input.method || 'Cash')), reference, note: String(input.notes || ''), paid_at: paidAt }))[0];
-      await audit('payment.recorded', payment?.id || null, {
+      await audit('payment.recorded', 'payment', payment?.id || null, {
         member_id: owned[0].id,
         membership_id: membership?.id || null,
         amount,
@@ -405,7 +440,7 @@ export default async function(req: Request): Promise<Response> {
         paid_at: resolvePaidAt(dateRaw),
         membership_id: newMembership?.id || null
       });
-      await audit('payment.updated', payment.id, {
+      await audit('payment.updated', 'payment', payment.id, {
         member_id: payment.member_id,
         membership_id: payment.membership_id || null,
         before: {
@@ -431,7 +466,7 @@ export default async function(req: Request): Promise<Response> {
       if (!rows[0]) return Response.json({ error: 'Payment not found' }, { status: 404 });
       const payment = rows[0];
       await request(`payments?id=eq.${id}&gym_id=eq.${gymFilter}`, { method: 'DELETE' });
-      await audit('payment.deleted', payment.id, {
+      await audit('payment.deleted', 'payment', payment.id, {
         member_id: payment.member_id,
         membership_id: payment.membership_id || null,
         amount: Number(payment.amount || 0),
@@ -449,8 +484,10 @@ export default async function(req: Request): Promise<Response> {
       const durationMonths = Math.max(1, Number.parseInt(String(input.duration), 10) || 1);
       if (!name || !Number.isFinite(price) || price < 0) return Response.json({ error: 'Valid plan name, price and duration are required' }, { status: 400 });
       const values = { name, price, duration_months: durationMonths, is_active: input.status !== 'Inactive' };
-      if (operation === 'createPlan') await insert('membership_plans', { gym_id: gym.id, ...values });
-      else {
+      if (operation === 'createPlan') {
+        const created = (await insert('membership_plans', { gym_id: gym.id, ...values }))[0];
+        await audit('plan.created', 'plan', created?.id || null, { name, price, duration_months: durationMonths });
+      } else {
         const id = encodeURIComponent(String(body.id || ''));
         const owned = await select('membership_plans', `id=eq.${id}&gym_id=eq.${gymFilter}&select=id,name,price,duration_months&limit=1`);
         if (!owned[0]) return Response.json({ error: 'Membership plan not found' }, { status: 404 });
@@ -462,6 +499,7 @@ export default async function(req: Request): Promise<Response> {
           return Response.json({ error: 'This plan is already used by membership history. Create a new plan instead of changing its name, price or duration.' }, { status: 409 });
         }
         await update('membership_plans', `id=eq.${id}&gym_id=eq.${gymFilter}`, values);
+        await audit('plan.updated', 'plan', String(body.id || ''), { name, price, duration_months: durationMonths });
       }
     }
 
@@ -470,6 +508,7 @@ export default async function(req: Request): Promise<Response> {
       const owned = await select('membership_plans', `id=eq.${id}&gym_id=eq.${gymFilter}&select=id,is_active&limit=1`);
       if (!owned[0]) return Response.json({ error: 'Membership plan not found' }, { status: 404 });
       await update('membership_plans', `id=eq.${id}&gym_id=eq.${gymFilter}`, { is_active: !owned[0].is_active });
+      await audit('plan.toggled', 'plan', String(body.id || ''), { is_active: !owned[0].is_active });
     }
 
     if (operation === 'deletePlan') {
@@ -477,6 +516,7 @@ export default async function(req: Request): Promise<Response> {
       const used = await select('memberships', `plan_id=eq.${id}&gym_id=eq.${gymFilter}&select=id&limit=1`);
       if (used[0]) return Response.json({ error: 'A plan assigned to members cannot be deleted' }, { status: 409 });
       await request(`membership_plans?id=eq.${id}&gym_id=eq.${gymFilter}`, { method: 'DELETE' });
+      await audit('plan.deleted', 'plan', String(body.id || ''), {});
     }
 
     const [members, memberships, plans, payments, trainers] = await Promise.all([

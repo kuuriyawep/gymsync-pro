@@ -3,9 +3,36 @@
 // membership_plans / payments rows). Nothing here is mocked: every number is a
 // calculation over real records for the signed-in gym.
 
+import { GYM_TIME_ZONE } from "./gymTime.js";
+
 const DAY = 86400000;
 
 const atStartOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+// Every amount in the app is rendered through money(). It used to hardcode a
+// dollar sign while Settings offered a currency selector, so a gym that chose
+// SOS or KES still showed "$" on every page, receipt and report. The gym's
+// chosen currency is applied here once, at the single formatting point.
+const CURRENCY_SYMBOLS = {
+  USD: "$",
+  EUR: "€",
+  GBP: "£",
+  SOS: "SOS ",
+  ETB: "ETB ",
+  KES: "KES ",
+  AED: "AED ",
+};
+
+let activeCurrency = "USD";
+
+export function setMoneyCurrency(code) {
+  const next = String(code || "").toUpperCase();
+  if (CURRENCY_SYMBOLS[next]) activeCurrency = next;
+}
+
+export const activeMoneyCurrency = () => activeCurrency;
+
+export const currencySymbol = (code) => CURRENCY_SYMBOLS[String(code || "").toUpperCase()] || CURRENCY_SYMBOLS[activeCurrency];
 
 // Supabase date columns arrive as YYYY-MM-DD. Parse those in local time so a
 // date-only value never shifts to the previous day in a UTC+ time zone.
@@ -31,7 +58,7 @@ const between = (value, start, end) => {
 const total = (rows) => rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
 const receivedPayments = (payments) => (payments || []).filter((payment) => Number(payment.amount) > 0);
 
-export const money = (value) => `$${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+export const money = (value) => `${CURRENCY_SYMBOLS[activeCurrency]}${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
 export const normalizePhone = (value) => String(value || "").replace(/\D/g, "");
 
@@ -75,8 +102,10 @@ export function lastActivityFor(member, paymentIndex) {
 export function formatActivity(value) {
   const date = value instanceof Date ? value : parseDate(value);
   if (!date) return "No activity yet";
-  const day = date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  const time = date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+  // Shown in the gym's own zone, so a payment taken at 01:00 in Mogadishu is
+  // not labelled with yesterday's date for an owner travelling abroad.
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: GYM_TIME_ZONE, month: "short", day: "numeric", year: "numeric" }).format(date);
+  const time = new Intl.DateTimeFormat("en-US", { timeZone: GYM_TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(date);
   return `${day} • ${time}`;
 }
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { money } from "@/lib/gymMetrics";
+import { money, currencySymbol } from "@/lib/gymMetrics";
 
 const ranges = [
   { key: "7d", label: "7d" },
@@ -41,7 +41,7 @@ export default function RevenueOverviewChart({ series, range, onRangeChange, cur
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
             <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={26} />
-            <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} tickFormatter={(value) => (value >= 1000 ? `$${value / 1000}k` : `$${value}`)} />
+            <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} tickFormatter={(value) => (value >= 1000 ? `${currencySymbol(currency)}${value / 1000}k` : `${currencySymbol(currency)}${value}`)} />
             <Tooltip
               contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: 12, fontSize: 12, color: "hsl(var(--popover-foreground))" }}
               labelStyle={{ color: "hsl(var(--muted-foreground))" }}

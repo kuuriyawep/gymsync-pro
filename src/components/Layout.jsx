@@ -11,6 +11,7 @@ import { useTrainers } from "@/lib/trainerStore";
 import ProfileImage from "@/components/ProfileImage";
 import { Image } from "@/components/ui/image";
 import { tabTarget, useTabHistory } from "@/lib/tabHistory";
+import { money } from "@/lib/gymMetrics";
 
 const primaryNav = [
   { label: "Dashboard", path: "/", icon: LayoutDashboard },
@@ -69,7 +70,7 @@ export default function Layout({ children, dark = false }) {
     if (!q) return { members: [], payments: [], trainers: [] };
     return {
       members: members.filter((m) => m.name.toLowerCase().includes(q) || (m.memberId || "").toLowerCase().includes(q) || (m.phone || "").toLowerCase().includes(q) || (m.email || "").toLowerCase().includes(q)).slice(0, 4).map((m) => ({ label: m.name, sub: m.memberId, photoUrl: m.photoUrl, to: `/members/${m.id}` })),
-      payments: realPayments.filter((p) => p.name.toLowerCase().includes(q) || p.paymentId.toLowerCase().includes(q)).slice(0, 3).map((p) => ({ label: p.name, sub: `${p.paymentId} · $${p.amount}`, to: "/payments" })),
+      payments: realPayments.filter((p) => p.name.toLowerCase().includes(q) || p.paymentId.toLowerCase().includes(q)).slice(0, 3).map((p) => ({ label: p.name, sub: `${p.paymentId} · ${money(p.amount)}`, to: "/payments" })),
       trainers: trainers.filter((t) => t.name.toLowerCase().includes(q) || (t.specialization || "").toLowerCase().includes(q)).slice(0, 3).map((t) => ({ label: t.name, sub: t.specialization, to: "/trainers" })),
     };
   }, [search, members, realPayments, trainers]);

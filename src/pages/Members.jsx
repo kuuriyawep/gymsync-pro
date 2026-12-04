@@ -195,7 +195,7 @@ export default function Members() {
       if (editingId) {
         if (actionMode === "renew") {
           await renewMember(editingId, payload);
-          toast({ title: "Membership renewed", description: `${form.name}${Number(form.amountPaid) > 0 ? ` · payment of $${Number(form.amountPaid).toLocaleString()} recorded` : ""}` });
+          toast({ title: "Membership renewed", description: `${form.name}${Number(form.amountPaid) > 0 ? ` · payment of ${money(form.amountPaid)} recorded` : ""}` });
         } else {
           await updateMember(editingId, payload);
           toast({ title: "Member updated", description: form.name });
@@ -421,7 +421,7 @@ export default function Members() {
                   title="Membership plan"
                   options={[
                     ...(!selectedPlan && form.plan ? [{ value: form.plan, label: form.plan }] : []),
-                    ...activePlans.map((p) => ({ value: p.name, label: `${p.name} — $${p.price}` })),
+                    ...activePlans.map((p) => ({ value: p.name, label: `${p.name} — ${money(p.price)}` })),
                   ]}
                 />
                 {errors.plan && <p className="mt-1 text-xs font-medium text-red-400">{errors.plan}</p>}</div>

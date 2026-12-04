@@ -11,6 +11,7 @@ import { Plus, Users, Calendar, Pencil, Eye, Power, CreditCard } from "lucide-re
 import { useGymAnalytics, useMembersLoaded, useMembersError, createMembershipPlan, updateMembershipPlan, toggleMembershipPlan } from "@/lib/memberStore";
 import DataErrorBanner from "@/components/DataErrorBanner";
 import { ghostBtn, input, label, primaryBtn } from "@/lib/uiClasses";
+import { money } from "@/lib/gymMetrics";
 
 const cardBtn = "flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-accent";
 const emptyForm = { name: "", price: "", duration: "1", status: "Active" };
@@ -89,7 +90,7 @@ export default function Membership() {
                 </div>
                 <h3 className="font-heading text-lg font-semibold">{p.name}</h3>
                 <p className="mt-1 text-3xl font-bold tabular-nums">
-                  {p.price == null ? "Custom" : `$${p.price}`}
+                  {p.price == null ? "Custom" : money(p.price)}
                   {p.price != null && <span className="text-xs font-normal text-muted-foreground"> / plan</span>}
                 </p>
                 <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
@@ -143,7 +144,7 @@ export default function Membership() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div><h3 className="text-xl font-bold">{viewing.name}</h3><p className="text-sm text-muted-foreground">{viewing.duration}</p></div>
-              <p className="text-3xl font-bold tabular-nums">{viewing.price == null ? "Custom" : `$${viewing.price}`}</p>
+              <p className="text-3xl font-bold tabular-nums">{viewing.price == null ? "Custom" : money(viewing.price)}</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-border p-3"><p className="text-xs text-muted-foreground">Active Members</p><p className="mt-0.5 text-lg font-bold tabular-nums">{viewing.activeMembers}</p></div>
