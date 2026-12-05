@@ -32,11 +32,22 @@ export function hasPermission(access: Access, permission: string): boolean {
 
 export type SupabaseAuthContext = { url: string; serviceKey: string; accessToken?: string };
 
+// Verifying a token costs a round trip to GoTrue, and it happened on every
+// single function call — including the one behind every page switch. The
+// verification result is cached per token for a short window (the token is the
+// key, so two users can never share an entry, and the token's own expiry still
+// applies), which removes one network hop from every request.
+const identityCache = new Map<string, { identity: { id: string; email: string }; expiresAt: number }>();
+const IDENTITY_TTL_MS = 60_000;
+const IDENTITY_CACHE_MAX = 200;
+
 // Verifies a Supabase access token against Supabase's own auth server. No JWT
 // secret is handled here — GoTrue does the signature/expiry check for us and
 // simply returns the identity, or a 4xx if the token is missing/invalid/expired.
 async function resolveSupabaseIdentity(ctx: SupabaseAuthContext): Promise<{ id: string; email: string } | null> {
   if (!ctx.accessToken) return null;
+  const cached = identityCache.get(ctx.accessToken);
+  if (cached && cached.expiresAt > Date.now()) return cached.identity;
   try {
     // ctx.url is the REST-API-rooted URL (already ends in /rest/v1, per how
     // select/insert/update use it in supabaseRest.ts) — the Auth API lives
@@ -48,7 +59,10 @@ async function resolveSupabaseIdentity(ctx: SupabaseAuthContext): Promise<{ id: 
     if (!res.ok) return null;
     const user: any = await res.json();
     if (!user?.id) return null;
-    return { id: String(user.id), email: String(user.email || '').trim().toLowerCase() };
+    const identity = { id: String(user.id), email: String(user.email || '').trim().toLowerCase() };
+    if (identityCache.size > IDENTITY_CACHE_MAX) identityCache.clear();
+    identityCache.set(ctx.accessToken, { identity, expiresAt: Date.now() + IDENTITY_TTL_MS });
+    return identity;
   } catch {
     return null;
   }

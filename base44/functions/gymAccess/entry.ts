@@ -69,9 +69,9 @@ export default async function(req: Request): Promise<Response> {
         select('gyms', `id=eq.${gymFilter}&select=*&limit=1`),
         select('memberships', `member_id=eq.${memberFilter}&gym_id=eq.${gymFilter}&select=*&order=created_at.desc`),
         select('membership_plans', `gym_id=eq.${gymFilter}&select=*`),
-        select('payments', `member_id=eq.${memberFilter}&gym_id=eq.${gymFilter}&select=*&order=paid_at.desc`),
-        select('attendance', `member_id=eq.${memberFilter}&gym_id=eq.${gymFilter}&select=*&order=check_in_at.desc`),
-        select('notifications', `member_id=eq.${memberFilter}&gym_id=eq.${gymFilter}&select=*&order=created_at.desc`),
+        select('payments', `member_id=eq.${memberFilter}&gym_id=eq.${gymFilter}&select=*&order=paid_at.desc&limit=200`),
+        select('attendance', `member_id=eq.${memberFilter}&gym_id=eq.${gymFilter}&select=*&order=check_in_at.desc&limit=500`),
+        select('notifications', `member_id=eq.${memberFilter}&gym_id=eq.${gymFilter}&select=*&order=created_at.desc&limit=100`),
         select('feedback_requests', `member_id=eq.${memberFilter}&gym_id=eq.${gymFilter}&select=*&order=created_at.desc`),
         select('member_messages', `member_id=eq.${memberFilter}&gym_id=eq.${gymFilter}&select=*&order=sent_at.desc&limit=20`)
       ]);
@@ -312,8 +312,18 @@ export default async function(req: Request): Promise<Response> {
       if (!memberData) return Response.json({ error: 'No linked membership found' }, { status: 404 });
       const input = body.feedback || {};
       if (!input.title?.trim() || !input.body?.trim()) return Response.json({ error: 'Title and details are required' }, { status: 400 });
+      // Feedback lands in the owner's inbox and in exports, so it is capped and
+      // stripped of control characters like every other member-supplied text.
+      const feedbackText = (value: unknown, max: number) => String(value ?? '')
+        .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, max);
+      const subject = feedbackText(input.title, 120);
+      const message = feedbackText(input.body, 4000);
+      if (!subject || !message) return Response.json({ error: 'Title and details are required' }, { status: 400 });
       const typeMap: Record<string, string> = { Feedback: 'feedback', Complaint: 'complaint', 'Feature Request': 'feature_request', 'Machine Request': 'machine_request', 'Coach Request': 'coach_request' };
-      await insert('feedback_requests', { gym_id: access.member.gym_id, member_id: access.member.id, user_id: access.userId, channel: 'gym', type: typeMap[String(input.type || 'Feedback').trim()] || 'feedback', subject: input.title.trim(), message: input.body.trim(), status: 'open', priority: 'normal' }, 'return=minimal');
+      await insert('feedback_requests', { gym_id: access.member.gym_id, member_id: access.member.id, user_id: access.userId, channel: 'gym', type: typeMap[String(input.type || 'Feedback').trim()] || 'feedback', subject, message, status: 'open', priority: 'normal' }, 'return=minimal');
       // The submission is complete once PostgREST accepts the INSERT. Do not
       // request/parse a returned row or reload the portal here; either can turn
       // a successful write into a misleading 500 response.
@@ -323,15 +333,14 @@ export default async function(req: Request): Promise<Response> {
     if (operation === 'listFeedback') {
       if (!hasPermission(access, 'members.read')) return deny();
       if (!access.gym?.id) return Response.json({ error: 'No gym is linked to this owner/staff account' }, { status: 403 });
-      const rows = await select('feedback_requests', `gym_id=eq.${encodeURIComponent(access.gym.id)}&select=id,member_id,type,subject,message,status,response,created_at,updated_at&order=created_at.desc`);
+      const rows = await select('feedback_requests', `gym_id=eq.${encodeURIComponent(access.gym.id)}&select=id,member_id,type,subject,message,status,response,created_at,updated_at&order=created_at.desc&limit=200`);
+      // One query for every member on the list instead of a round trip per
+      // feedback row — the list used to cost one extra request per item.
       const memberIds = [...new Set(rows.map((item: any) => item.member_id).filter(Boolean))];
-      const memberRows = await Promise.all(memberIds.map((memberId: string) =>
-        select('members', `id=eq.${encodeURIComponent(memberId)}&select=id,full_name,phone,email&limit=1`)
-      ));
-      const memberMap = new Map(memberRows.map((result: any[]) => {
-        const member = result[0] || {};
-        return [member.id, member];
-      }));
+      const memberRows = memberIds.length
+        ? await select('members', `id=in.(${memberIds.map((memberId: string) => encodeURIComponent(memberId)).join(',')})&select=id,full_name,phone,email`)
+        : [];
+      const memberMap = new Map(memberRows.map((member: any) => [member.id, member]));
       const statusMap: Record<string, string> = { open: 'Pending', in_progress: 'Under Review', resolved: 'Approved', closed: 'Completed' };
       const typeMap: Record<string, string> = { feedback: 'Feedback', complaint: 'Complaint', feature_request: 'Feature Request', bug: 'Feature Request', coach_request: 'Coach Request', machine_request: 'Machine Request', other: 'Feedback' };
       return Response.json({ feedback: rows.map((item: any) => {
@@ -564,6 +573,10 @@ export default async function(req: Request): Promise<Response> {
       const input = body.gym || {};
       const name = String(input.name || '').trim();
       if (!name) return Response.json({ error: 'Gym name is required' }, { status: 400 });
+      const emailInput = String(input.email || '').trim();
+      if (emailInput && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailInput)) {
+        return Response.json({ error: 'Enter a valid gym email address' }, { status: 400 });
+      }
       const values = {
         name: name.slice(0, 120),
         phone: String(input.phone || '').trim().slice(0, 40) || null,
@@ -589,7 +602,14 @@ export default async function(req: Request): Promise<Response> {
         await request(`attendance?${memberFilter}`, { method: 'DELETE' });
         await request(`notifications?${memberFilter}`, { method: 'DELETE' });
         await request(`feedback_requests?${memberFilter}`, { method: 'DELETE' });
+        await request(`member_messages?${memberFilter}`, { method: 'DELETE' });
       }
+      // Portal messages, check-ins and alerts are also stored per gym; leaving
+      // them behind kept personal data after an account deletion request.
+      await request(`member_messages?gym_id=eq.${gymId}`, { method: 'DELETE' });
+      await request(`attendance?gym_id=eq.${gymId}`, { method: 'DELETE' });
+      await request(`notifications?gym_id=eq.${gymId}`, { method: 'DELETE' });
+      await request(`feedback_requests?gym_id=eq.${gymId}`, { method: 'DELETE' });
       // 2. Delete staff, membership plans, members, and the gym itself
       await request(`staff?gym_id=eq.${gymId}`, { method: 'DELETE' });
       await request(`membership_plans?gym_id=eq.${gymId}`, { method: 'DELETE' });
@@ -701,7 +721,9 @@ export default async function(req: Request): Promise<Response> {
   } catch (error) {
     // Do not forward raw database/Supabase error messages to the client — they can
     // leak internal schema details. Naming the failed operation (not the raw
-    // error) still gives useful signal without that risk.
+    // error) still gives useful signal without that risk, and the real error is
+    // logged so the failure can actually be diagnosed.
+    console.error('gymAccess failed', { operation, error: error instanceof Error ? error.message : String(error) });
     return Response.json({ error: `Unable to complete ${operation || 'request'}` }, { status: 500 });
   }
 }

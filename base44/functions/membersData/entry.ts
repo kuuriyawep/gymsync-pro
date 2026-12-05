@@ -15,6 +15,21 @@ const cleanText = (value: unknown, max: number) =>
     .slice(0, max);
 const cleanName = (value: unknown) => cleanText(value, 80).replace(/[<>{}\\/|]/g, '').trim();
 const cleanPhone = (value: unknown) => cleanText(value, 25).replace(/[^\d+\s()-]/g, '');
+// Notes are free text typed by an owner and then rendered in the portal, the
+// CSV export and the PDF. Capping and sanitizing them here is what keeps a
+// pasted script or a 40 KB paste out of every downstream view.
+const cleanNote = (value: unknown) => cleanText(value, 500);
+const cleanPreferredTime = (value: unknown) => cleanText(value, 40) || 'Flexible';
+const validEmail = (value: unknown) => !value || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value));
+const MEMBER_STATUSES = ['Active', 'Expired', 'Expiring Soon', 'Suspended'];
+const cleanStatus = (value: unknown, fallback = 'Active') => {
+  const text = cleanText(value, 20);
+  return MEMBER_STATUSES.includes(text) ? text : fallback;
+};
+// A typo in the amount field (a stray extra digit) used to be stored as a real
+// charge and skewed every revenue figure; anything past this is refused.
+const MAX_AMOUNT = 10_000_000;
+const validAmount = (value: number) => Number.isFinite(value) && value > 0 && value <= MAX_AMOUNT;
 
 // A payment reference must be unique per transaction. Deriving it from the
 // member counter or Date.now() repeated the same reference for two payments
@@ -22,6 +37,13 @@ const cleanPhone = (value: unknown) => cleanText(value, 25).replace(/[^\d+\s()-]
 // payment — which made a receipt impossible to trace back to one charge.
 const paymentReference = () => 'TXN-' + Array.from(crypto.getRandomValues(new Uint8Array(5)))
   .map((b: number) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+
+// The member portal join code is the only secret that links an account to a
+// member row. Four bytes (8 hex characters) is small enough to be worth
+// guessing over many attempts, so new codes use eight bytes. Older codes stay
+// valid so nobody is locked out of the portal by this change.
+const newJoinToken = () => Array.from(crypto.getRandomValues(new Uint8Array(8)))
+  .map((b: number) => b.toString(16).padStart(2, '0')).join('');
 
 // Date-only values come from a client form. Without this check a malformed or
 // reversed range was stored as-is, and every later comparison ("expires today",
@@ -54,6 +76,12 @@ export default async function(req: Request): Promise<Response> {
     const writePayments = hasPermission(access, 'payments.write');
     const writePlans = hasPermission(access, 'plans.write');
     const notificationEnabled = (key: string) => Boolean(gym.settings?.notifications?.[key] ?? true);
+    // Notification text and the activity feed used to print a hardcoded "$",
+    // so a gym billing in SOS read its own payments in dollars. The gym's
+    // configured currency is used instead.
+    const gymCurrency = String(gym.settings?.membershipDefaults?.currency || 'USD');
+    const value_or_zero = (amount: number) => (Number.isFinite(Number(amount)) ? Number(amount) : 0);
+    const moneyText = (amount: number) => `${gymCurrency} ${Number(value_or_zero(amount)).toLocaleString()}`;
     const notifyOwner = async (key: string, title: string, message: string) => {
       if (!notificationEnabled(key) || !gym.owner_id) return;
       await insert('notifications', {
@@ -140,10 +168,14 @@ export default async function(req: Request): Promise<Response> {
     // Recomputing from the ledger avoids drift after edits, deletes and
     // backdated payment moves.
     const recalculateMembershipPaid = async (membershipId: string) => {
-      const membershipRows = await select('memberships', 'id=eq.' + encodeURIComponent(membershipId) + '&gym_id=eq.' + gymFilter + '&select=id,amount_due&limit=1');
+      // Both reads are independent, so they go out together instead of one
+      // after the other on every payment write.
+      const [membershipRows, payments] = await Promise.all([
+        select('memberships', 'id=eq.' + encodeURIComponent(membershipId) + '&gym_id=eq.' + gymFilter + '&select=id,amount_due&limit=1'),
+        select('payments', 'membership_id=eq.' + encodeURIComponent(membershipId) + '&gym_id=eq.' + gymFilter + '&select=amount')
+      ]);
       const membership = membershipRows[0];
       if (!membership) return;
-      const payments = await select('payments', 'membership_id=eq.' + encodeURIComponent(membershipId) + '&gym_id=eq.' + gymFilter + '&select=amount');
       const totalPaid = payments.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
       await update('memberships', 'id=eq.' + encodeURIComponent(membershipId) + '&gym_id=eq.' + gymFilter, {
         amount_paid: Math.min(Number(membership.amount_due || 0), totalPaid)
@@ -170,8 +202,13 @@ export default async function(req: Request): Promise<Response> {
     // so a mistyped plan name quietly registered a member on a free plan. An
     // unknown plan is now refused instead of invented.
     const ensurePlan = async (name: string) => {
-      const found = await select('membership_plans', `gym_id=eq.${gymFilter}&name=eq.${encodeURIComponent(name)}&select=*&limit=1`);
-      return found[0] || null;
+      // Case-insensitive: "monthly" from an older form used to miss the owner's
+      // "Monthly" plan and fail the whole member save. The loose match is
+      // narrowed to an exact (case-folded) name in memory, so a plan whose name
+      // contains % or _ is never treated as a wildcard.
+      const found = await select('membership_plans', `gym_id=eq.${gymFilter}&name=ilike.${encodeURIComponent(name)}&select=*&limit=20`);
+      const wanted = String(name || '').trim().toLowerCase();
+      return found.find((row: any) => String(row.name || '').trim().toLowerCase() === wanted) || null;
     };
 
     if (operation === 'memberDetails') {
@@ -187,7 +224,7 @@ export default async function(req: Request): Promise<Response> {
       try { memberMetadata = JSON.parse(owned[0].notes || '{}'); } catch { memberMetadata = {}; }
       const [payments, attendance, memberships, plans] = await Promise.all([
         readPayments
-          ? select('payments', `member_id=eq.${memberId}&gym_id=eq.${gymFilter}&select=*&order=paid_at.desc&limit=100`)
+          ? select('payments', `member_id=eq.${memberId}&gym_id=eq.${gymFilter}&select=*&order=paid_at.desc&limit=50`)
           : Promise.resolve([]),
         select('attendance', `member_id=eq.${memberId}&gym_id=eq.${gymFilter}&select=*&order=check_in_at.desc&limit=120`),
         select('memberships', `member_id=eq.${memberId}&gym_id=eq.${gymFilter}&select=*&order=created_at.desc`),
@@ -250,6 +287,8 @@ export default async function(req: Request): Promise<Response> {
       if (cleanName(input.name).length < 2 || !cleanPhone(input.phone)) return Response.json({ error: 'A member name and phone number are required' }, { status: 400 });
       if (!input.gender || !['Male', 'Female'].includes(input.gender)) return Response.json({ error: 'Gender is required' }, { status: 400 });
       if (!validPeriod(input.startDate, input.expiryDate)) return Response.json({ error: 'A valid membership start and expiry date are required' }, { status: 400 });
+      if (!validEmail(input.email)) return Response.json({ error: 'Enter a valid email address or leave it empty' }, { status: 400 });
+      if (input.amountPaid !== undefined && input.amountPaid !== '' && !validAmount(Number(input.amountPaid))) return Response.json({ error: 'That payment amount is not valid' }, { status: 400 });
       const rows = await select('members', `gym_id=eq.${gymFilter}&select=notes`);
       const numbers = rows.map((row: { notes: string }) => { try { return Number(JSON.parse(row.notes || '{}').memberId?.split('-')[1]) || 1000; } catch { return 1000; } });
       const next = Math.max(1000, ...numbers) + 1;
@@ -267,8 +306,8 @@ export default async function(req: Request): Promise<Response> {
       // capping rule recordPayment already applies, so a balance can't go
       // negative regardless of what was typed into Amount Paid.
       const cappedPaid = Math.min(amountDue, amountPaid);
-      const joinToken = Array.from(crypto.getRandomValues(new Uint8Array(4))).map((b: number) => b.toString(16).padStart(2, '0')).join('');
-      const metadataFields: any = { memberId: `GYM-${next}`, note: input.note || '', preferredTime: input.preferredTime || 'Flexible', status: input.status || 'Active', gender: input.gender, joinToken };
+      const joinToken = newJoinToken();
+      const metadataFields: any = { memberId: `GYM-${next}`, note: cleanNote(input.note), preferredTime: cleanPreferredTime(input.preferredTime), status: cleanStatus(input.status), gender: input.gender, joinToken };
       if (balanceOverride !== null && Number.isFinite(balanceOverride) && balanceOverride >= 0) metadataFields.balance_override = balanceOverride;
       const metadata = JSON.stringify(metadataFields);
       const member = (await insert('members', { gym_id: gym.id, full_name: cleanName(input.name), phone: cleanPhone(input.phone), email: input.email ? cleanText(input.email, 254).toLowerCase() : null, avatar_url: input.photoUrl || null, base44_user_id: null, notes: metadata, status: memberStatus(String(input.status || 'Active')), joined_at: `${input.startDate}T00:00:00Z` }))[0];
@@ -278,7 +317,7 @@ export default async function(req: Request): Promise<Response> {
       // capped, the payment history itself is never altered.
       if (amountPaid > 0) {
         await insert('payments', { gym_id: gym.id, member_id: member.id, membership_id: membership.id, amount: amountPaid, method: normalizeMethod(String(input.paymentMethod || 'Cash')), reference: paymentReference(), note: 'Initial membership payment', paid_at: resolvePaidAt(input.startDate) });
-        await notifyOwner('payments', 'Payment received', `${member.full_name} paid $${Number(amountPaid).toLocaleString()}`);
+        await notifyOwner('payments', 'Payment received', `${member.full_name} paid ${moneyText(amountPaid)}`);
       }
       await notifyOwner('newMembers', 'New member registered', `${member.full_name} joined ${gym.name}`);
       await audit('member.created', 'member', member.id, { name: member.full_name, plan: plan.name, amount_due: amountDue, amount_paid: amountPaid });
@@ -290,15 +329,16 @@ export default async function(req: Request): Promise<Response> {
       const owned = await select('members', `id=eq.${id}&gym_id=eq.${gymFilter}&select=id,notes&limit=1`);
       if (!owned[0]) return Response.json({ error: 'Member not found' }, { status: 404 });
       if (!validPeriod(input.startDate, input.expiryDate)) return Response.json({ error: 'A valid membership start and expiry date are required' }, { status: 400 });
+      if (!validEmail(input.email)) return Response.json({ error: 'Enter a valid email address or leave it empty' }, { status: 400 });
       let existingMetadata: any = {};
       try { existingMetadata = JSON.parse(owned[0].notes || '{}'); } catch { existingMetadata = {}; }
       const amountPaid = Number(input.amountPaid) || 0;
       const balanceOverride = input.balanceOverride !== undefined && input.balanceOverride !== '' ? Number(input.balanceOverride) : null;
-      const joinToken = existingMetadata.joinToken || Array.from(crypto.getRandomValues(new Uint8Array(4))).map((b: number) => b.toString(16).padStart(2, '0')).join('');
-      const metadataFields: any = { memberId: existingMetadata.memberId, note: input.note || '', preferredTime: input.preferredTime || 'Flexible', status: input.status, gender: input.gender || existingMetadata.gender || '', joinToken };
+      const joinToken = existingMetadata.joinToken || newJoinToken();
+      const metadataFields: any = { memberId: existingMetadata.memberId, note: cleanNote(input.note), preferredTime: cleanPreferredTime(input.preferredTime), status: cleanStatus(input.status, existingMetadata.status || 'Active'), gender: input.gender || existingMetadata.gender || '', joinToken };
       if (balanceOverride !== null && Number.isFinite(balanceOverride) && balanceOverride >= 0) metadataFields.balance_override = balanceOverride;
       const metadata = JSON.stringify(metadataFields);
-      await update('members', `id=eq.${id}&gym_id=eq.${gymFilter}`, { full_name: cleanName(input.name), phone: cleanPhone(input.phone), email: input.email ? cleanText(input.email, 254).toLowerCase() : null, avatar_url: input.photoUrl || null, notes: metadata, status: memberStatus(String(input.status)) });
+      await update('members', `id=eq.${id}&gym_id=eq.${gymFilter}`, { full_name: cleanName(input.name), phone: cleanPhone(input.phone), email: input.email ? cleanText(input.email, 254).toLowerCase() : null, avatar_url: input.photoUrl || null, notes: metadata, status: memberStatus(cleanStatus(input.status, existingMetadata.status || 'Active')) });
       // Editing a member must never silently rewrite the financial ledger.
       // Amount paid changes belong to a payment transaction (or renewal).
       const plan = await ensurePlan(input.plan || 'Monthly');
@@ -350,7 +390,7 @@ export default async function(req: Request): Promise<Response> {
       }
       let existingMetadata: any = {};
       try { existingMetadata = JSON.parse(owned[0].notes || '{}'); } catch { existingMetadata = {}; }
-      const metadata = JSON.stringify({ ...existingMetadata, note: input.note || '', preferredTime: input.preferredTime || existingMetadata.preferredTime || 'Flexible', status: input.status === 'Suspended' ? 'Suspended' : 'Active', gender: input.gender || existingMetadata.gender || '' });
+      const metadata = JSON.stringify({ ...existingMetadata, note: cleanNote(input.note), preferredTime: cleanPreferredTime(input.preferredTime || existingMetadata.preferredTime), status: input.status === 'Suspended' ? 'Suspended' : 'Active', gender: input.gender || existingMetadata.gender || '' });
       await update('members', `id=eq.${id}&gym_id=eq.${gymFilter}`, { full_name: cleanName(input.name), phone: cleanPhone(input.phone), email: input.email ? cleanText(input.email, 254).toLowerCase() : null, avatar_url: input.photoUrl || null, notes: metadata, status: memberStatus(String(input.status || 'Active')) });
       // Renewal starts a new membership period. Never overwrite the previous
       // membership because its dates, plan and linked payments are historical
@@ -369,7 +409,7 @@ export default async function(req: Request): Promise<Response> {
           }))[0];
       if (renewalPayment > 0) {
         await insert('payments', { gym_id: gym.id, member_id: owned[0].id, membership_id: membership.id, amount: renewalPayment, method: normalizeMethod(String(input.paymentMethod || 'Cash')), reference: paymentReference(), note: 'Membership renewal payment', paid_at: resolvePaidAt(input.startDate) });
-        await notifyOwner('payments', 'Payment received', `${owned[0].full_name} paid $${Number(renewalPayment).toLocaleString()} for renewal`);
+        await notifyOwner('payments', 'Payment received', `${owned[0].full_name} paid ${moneyText(renewalPayment)} for renewal`);
       }
       await audit('member.renewed', 'member', owned[0].id, { plan: plan.name, amount_due: amountDue, amount_paid: renewalPayment, start_date: input.startDate, end_date: input.expiryDate, reused_period: samePeriod });
     }
@@ -380,6 +420,12 @@ export default async function(req: Request): Promise<Response> {
       // and leave the audit trail claiming a member was removed.
       const rows = await select('members', `id=eq.${id}&gym_id=eq.${gymFilter}&select=id,full_name&limit=1`);
       if (!rows[0]) return Response.json({ error: 'Member not found' }, { status: 404 });
+      // Deleting the member row used to leave their periods, payments, check-ins
+      // and portal messages behind as orphaned rows that still fed the reports
+      // (revenue from a member who no longer existed). Remove the record with
+      // everything that points at it.
+      await Promise.all(['memberships', 'payments', 'attendance', 'notifications', 'feedback_requests', 'member_messages']
+        .map((table) => request(`${table}?member_id=eq.${id}&gym_id=eq.${gymFilter}`, { method: 'DELETE' })));
       await request(`members?id=eq.${id}&gym_id=eq.${gymFilter}`, { method: 'DELETE' });
       await audit('member.deleted', 'member', rows[0].id, { name: rows[0].full_name });
     }
@@ -388,7 +434,8 @@ export default async function(req: Request): Promise<Response> {
       const input = body.payment || {};
       const memberId = encodeURIComponent(String(input.memberId || ''));
       const amount = Number(input.amount);
-      if (!memberId || !Number.isFinite(amount) || amount <= 0 || !input.date) return Response.json({ error: 'Member, positive amount and payment date are required' }, { status: 400 });
+      if (!memberId || !validAmount(amount) || !input.date) return Response.json({ error: 'Member, a positive amount and payment date are required' }, { status: 400 });
+      if (!isDateOnly(String(input.date))) return Response.json({ error: 'A valid payment date is required' }, { status: 400 });
       const owned = await select('members', `id=eq.${memberId}&gym_id=eq.${gymFilter}&select=id&limit=1`);
       if (!owned[0]) return Response.json({ error: 'Member not found' }, { status: 404 });
       const paymentDate = String(input.date);
@@ -397,14 +444,19 @@ export default async function(req: Request): Promise<Response> {
       // the same payment twice. An identical payment (same member, amount and
       // date) created in the last two minutes is the same payment, not a second
       // charge, so the second request is refused instead of recorded.
-      const recent = await select('payments', `gym_id=eq.${gymFilter}&member_id=eq.${owned[0].id}&amount=eq.${amount}&paid_at=eq.${encodeURIComponent(paidAt)}&select=id,created_at&order=created_at.desc&limit=1`);
+      // The window is compared on created_at, not paid_at: a payment entered for
+      // today is stamped with the current time, so the old exact-match on
+      // paid_at never matched a retry and the guard silently let a double
+      // submit through.
+      const since = new Date(Date.now() - 120000).toISOString();
+      const recent = await select('payments', `gym_id=eq.${gymFilter}&member_id=eq.${owned[0].id}&amount=eq.${amount}&created_at=gte.${encodeURIComponent(since)}&select=id,created_at&order=created_at.desc&limit=1`);
       const lastAt = recent[0]?.created_at ? new Date(recent[0].created_at).getTime() : 0;
       if (lastAt && Date.now() - lastAt < 120000) {
         return Response.json({ error: 'This payment was just recorded, so it was not saved a second time. If it is a separate payment, wait a minute and record it again.' }, { status: 409 });
       }
       const membership = await findMembershipForPaymentDate(String(input.memberId), paymentDate);
       const reference = paymentReference();
-      const payment = (await insert('payments', { gym_id: gym.id, member_id: owned[0].id, membership_id: membership?.id || null, amount, method: normalizeMethod(String(input.method || 'Cash')), reference, note: String(input.notes || ''), paid_at: paidAt }))[0];
+      const payment = (await insert('payments', { gym_id: gym.id, member_id: owned[0].id, membership_id: membership?.id || null, amount, method: normalizeMethod(String(input.method || 'Cash')), reference, note: cleanNote(input.notes), paid_at: paidAt }))[0];
       await audit('payment.recorded', 'payment', payment?.id || null, {
         member_id: owned[0].id,
         membership_id: membership?.id || null,
@@ -413,7 +465,7 @@ export default async function(req: Request): Promise<Response> {
         method: normalizeMethod(String(input.method || 'Cash'))
       });
       const memberRows = await select('members', `id=eq.${memberId}&gym_id=eq.${gymFilter}&select=full_name&limit=1`);
-      await notifyOwner('payments', 'Payment received', `${memberRows[0]?.full_name || 'A member'} paid ${Number(amount).toLocaleString()}`);
+      await notifyOwner('payments', 'Payment received', `${memberRows[0]?.full_name || 'A member'} paid ${moneyText(amount)}`);
       if (membership) {
         // Derive the membership's paid amount from its ledger instead of
         // incrementing the stored value, which may already be out of sync.
@@ -425,7 +477,7 @@ export default async function(req: Request): Promise<Response> {
       const id = encodeURIComponent(String(body.id || ''));
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(body.id || ''))) return Response.json({ error: 'Payment not found' }, { status: 404 });
       const amount = Number(body.amount);
-      if (!Number.isFinite(amount) || amount <= 0) return Response.json({ error: 'Payment amount must be greater than 0' }, { status: 400 });
+      if (!validAmount(amount)) return Response.json({ error: 'Payment amount must be greater than 0' }, { status: 400 });
       const dateRaw = String(body.date || '');
       if (!dateRaw || !/^\d{4}-\d{2}-\d{2}$/.test(dateRaw)) return Response.json({ error: 'A valid payment date is required' }, { status: 400 });
       const rows = await select('payments', `id=eq.${id}&gym_id=eq.${gymFilter}&select=*&limit=1`);
@@ -436,7 +488,7 @@ export default async function(req: Request): Promise<Response> {
       await update('payments', `id=eq.${id}&gym_id=eq.${gymFilter}`, {
         amount,
         method: normalizeMethod(String(body.method || 'Cash')),
-        note: String(body.notes || '').slice(0, 500),
+        note: cleanNote(body.notes),
         paid_at: resolvePaidAt(dateRaw),
         membership_id: newMembership?.id || null
       });
@@ -485,6 +537,13 @@ export default async function(req: Request): Promise<Response> {
       if (!name || !Number.isFinite(price) || price < 0) return Response.json({ error: 'Valid plan name, price and duration are required' }, { status: 400 });
       const values = { name, price, duration_months: durationMonths, is_active: input.status !== 'Inactive' };
       if (operation === 'createPlan') {
+        // Two plans with the same name made "Monthly" ambiguous: a new member
+        // could land on either price depending on which row read first.
+        const duplicate = await select('membership_plans', `gym_id=eq.${gymFilter}&name=ilike.${encodeURIComponent(name)}&select=id,name&limit=20`);
+        const wanted = name.toLowerCase();
+        if (duplicate.some((row: any) => String(row.name || '').trim().toLowerCase() === wanted)) {
+          return Response.json({ error: 'A plan with this name already exists' }, { status: 409 });
+        }
         const created = (await insert('membership_plans', { gym_id: gym.id, ...values }))[0];
         await audit('plan.created', 'plan', created?.id || null, { name, price, duration_months: durationMonths });
       } else {
@@ -519,11 +578,14 @@ export default async function(req: Request): Promise<Response> {
       await audit('plan.deleted', 'plan', String(body.id || ''), {});
     }
 
+    // Bounded reads: an unbounded bootstrap pulled a gym's entire history on
+    // every page load, so the payload (and the wait) grew with the gym. The
+    // newest rows are what the screens and the report windows actually read.
     const [members, memberships, plans, payments, trainers] = await Promise.all([
-      select('members', `gym_id=eq.${gymFilter}&select=*&order=created_at.desc`),
-      select('memberships', `gym_id=eq.${gymFilter}&select=*&order=created_at.desc`),
+      select('members', `gym_id=eq.${gymFilter}&select=*&order=created_at.desc&limit=3000`),
+      select('memberships', `gym_id=eq.${gymFilter}&select=*&order=created_at.desc&limit=6000`),
       select('membership_plans', `gym_id=eq.${gymFilter}&select=*`),
-      select('payments', `gym_id=eq.${gymFilter}&select=*&order=paid_at.desc`),
+      select('payments', `gym_id=eq.${gymFilter}&select=*&order=paid_at.desc&limit=6000`),
       (access.role === 'owner' || access.permissions.includes('trainers.read'))
         ? select('trainers', `gym_id=eq.${gymFilter}&select=id,status`)
         : Promise.resolve([])
@@ -565,7 +627,7 @@ export default async function(req: Request): Promise<Response> {
     });
     const names = new Map(members.map((member: any) => [member.id, member.full_name]));
     const memberActivities = members.map((member: any) => ({ id: `member-${member.id}`, type: 'member', text: `${member.full_name} was added as a member`, occurredAt: member.created_at }));
-    const paymentActivities = payments.map((payment: any) => ({ id: `payment-${payment.id}`, type: 'payment', text: `$${Number(payment.amount || 0).toLocaleString()} payment received from ${names.get(payment.member_id) || 'a member'}`, occurredAt: payment.paid_at || payment.created_at }));
+    const paymentActivities = payments.map((payment: any) => ({ id: `payment-${payment.id}`, type: 'payment', text: `${moneyText(payment.amount)} payment received from ${names.get(payment.member_id) || 'a member'}`, occurredAt: payment.paid_at || payment.created_at }));
     const updateActivities = members.filter((member: any) => member.updated_at && new Date(member.updated_at).getTime() - new Date(member.created_at).getTime() > 1000).map((member: any) => ({ id: `update-${member.id}`, type: 'update', text: `${member.full_name}'s profile was updated`, occurredAt: member.updated_at }));
     const recentActivities = [...memberActivities, ...paymentActivities, ...updateActivities].filter((item: any) => item.occurredAt).sort((a: any, b: any) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()).slice(0, 10);
     const lifecycleNotifications = memberships
@@ -620,9 +682,10 @@ export default async function(req: Request): Promise<Response> {
     }) : [];
     return Response.json({ members: safeMembers, analytics });
   } catch (error) {
-    // Name the failed operation, not the raw error — same reasoning as
-    // gymAccess: useful debugging signal without forwarding raw
-    // database/Supabase error text that could leak schema details.
+    // The client still gets a named operation, never raw database text that
+    // could leak schema details — but the real error goes to the logs, so a
+    // failing request is diagnosable instead of vanishing into a generic 500.
+    console.error('membersData failed', { operation, error: error instanceof Error ? error.message : String(error) });
     return Response.json({ error: `Unable to complete ${operation || 'request'}` }, { status: 500 });
   }
 }

@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { invokeWithAuth } from "@/lib/invokeWithAuth";
 import Sheet from "@/components/ui/Sheet";
 import { normalizeNotifications, unreadCount } from "@/lib/notifications";
+import { readNotificationCache, writeNotificationCache } from "@/lib/notificationCache";
 
 const RECENT_LIMIT = 6;
 
@@ -40,7 +41,7 @@ const relativeTime = (value, clockOffset = 0) => {
 export default function NotificationsMenu() {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState("recent");
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(() => readNotificationCache() || []);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const { roles } = useAuth();
@@ -65,7 +66,9 @@ export default function NotificationsMenu() {
       // Duplicates (the same event returned twice) and ordering are handled in
       // one place so the badge and the list can never disagree.
       const normalized = normalizeNotifications(rows.map((item) => ({ ...item, occurredAt: item.occurredAt })));
-      setItems(normalized.map((item) => ({ ...item, time: relativeTime(item.occurredAt, offset) })));
+      const withTimes = normalized.map((item) => ({ ...item, time: relativeTime(item.occurredAt, offset) }));
+      setItems(withTimes);
+      writeNotificationCache(withTimes);
       setLoadError("");
     } catch (error) {
       // A failed request is not an empty inbox: say so and offer a retry.
@@ -77,7 +80,16 @@ export default function NotificationsMenu() {
   };
 
   useEffect(() => {
-    if (canViewWorkspaceNotifications) load();
+    if (!canViewWorkspaceNotifications) return;
+    // Inside the cache window the list already on screen is reused instead of
+    // refetching the inbox on each navigation; opening the mailbox still
+    // refreshes it.
+    const cached = readNotificationCache();
+    if (cached) {
+      setItems(cached);
+      return;
+    }
+    load();
   }, [canViewWorkspaceNotifications]);
 
   useEffect(() => {
@@ -87,7 +99,11 @@ export default function NotificationsMenu() {
   const unread = unreadCount(items);
 
   const markOne = async (id) => {
-    setItems((current) => current.map((item) => item.id === id ? { ...item, read: true } : item));
+    setItems((current) => {
+      const next = current.map((item) => item.id === id ? { ...item, read: true } : item);
+      writeNotificationCache(next);
+      return next;
+    });
     try {
       await invokeWithAuth("gymAccess", { operation: "markNotificationRead", id });
     } catch {
@@ -97,7 +113,11 @@ export default function NotificationsMenu() {
 
   const markAll = async () => {
     if (!unread) return;
-    setItems((current) => current.map((item) => ({ ...item, read: true })));
+    setItems((current) => {
+      const next = current.map((item) => ({ ...item, read: true }));
+      writeNotificationCache(next);
+      return next;
+    });
     try {
       await invokeWithAuth("gymAccess", { operation: "markAllNotificationsRead" });
     } catch {

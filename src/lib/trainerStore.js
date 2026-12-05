@@ -34,13 +34,33 @@ const toDb = (trainer) => ({
   notes: trainer.notes || null,
 });
 
+// The layout reads the trainer list on every page (it feeds global search), so
+// mounting it used to run two Supabase queries on every navigation. A short
+// module-level cache means moving between pages reuses what is already loaded;
+// any trainer change clears it.
+let cachedTrainers = [];
+let cachedAt = 0;
+const CACHE_MS = 60_000;
+
+// Cleared whenever the signed-in account changes, so one gym's trainers can
+// never show up in another account's search.
+export function resetTrainerCache() {
+  cachedTrainers = [];
+  cachedAt = 0;
+}
+
 export function useTrainers() {
   const { profile } = useAuth();
-  const [trainers, setTrainers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [trainers, setTrainers] = useState(cachedTrainers);
+  const [loading, setLoading] = useState(cachedAt === 0);
   const [error, setError] = useState("");
 
-  const load = async () => {
+  const load = async (force = false) => {
+    if (!force && cachedAt && Date.now() - cachedAt < CACHE_MS) {
+      setTrainers(cachedTrainers);
+      setLoading(false);
+      return cachedTrainers;
+    }
     try {
       const [{ data: rows, error: trainersError }, { data: links, error: linksError }] = await Promise.all([
         supabase.from("trainers").select("*").order("created_at", { ascending: false }),
@@ -54,6 +74,8 @@ export function useTrainers() {
       }
       const shaped = (rows || []).map((row) => toUi(row, memberIdsByTrainer));
       setTrainers(shaped);
+      cachedTrainers = shaped;
+      cachedAt = Date.now();
       setError("");
       return shaped;
     } catch (err) {
@@ -66,7 +88,7 @@ export function useTrainers() {
   useEffect(() => { load().finally(() => setLoading(false)); }, []);
 
   const perform = async (action) => {
-    try { await action(); return await load(); }
+    try { await action(); cachedAt = 0; return await load(true); }
     catch (err) { throw new Error(message(err)); }
   };
 

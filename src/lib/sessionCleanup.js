@@ -2,12 +2,18 @@ import { queryClientInstance } from "@/lib/query-client";
 import { resetMemberStore } from "@/lib/memberStore";
 import { resetGymStore } from "@/lib/gymStore";
 import { resetMemberPortalStore } from "@/lib/memberPortalStore";
+import { resetTrainerCache } from "@/lib/trainerStore";
+import { resetNotificationCache } from "@/lib/notificationCache";
 import { supabase } from "@/lib/supabaseClient";
 
 export function clearClientSessionState() {
   resetMemberStore();
   resetGymStore();
   resetMemberPortalStore();
+  // The short-lived caches that make navigation instant must not outlive the
+  // account that filled them.
+  resetTrainerCache();
+  resetNotificationCache();
   queryClientInstance.clear();
   localStorage.removeItem("gymsync-read-notifications");
   sessionStorage.removeItem("gymsync_onboarding_draft");
